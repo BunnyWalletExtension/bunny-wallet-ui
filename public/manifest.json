@@ -42,8 +42,8 @@
     "http://*/*"
   ],
   "icons": {
-    "16": "bunny_logo.png",
-    "32": "bunny_logo.png",
-    "48": "bunny_logo.png"
+    "16": "extension_logo.png",
+    "32": "extension_logo.png",
+    "48": "extension_logo.png"
   }
 }
