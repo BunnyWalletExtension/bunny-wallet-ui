@@ -1,94 +1,181 @@
-import { useState } from "react";
-import './styles/Chains.css';
-import * as img_lib from '../img/index';
-import { useSelector } from 'react-redux';
-import { useDispatch } from "react-redux";
-import { changeCurrentChain, changeRpc } from "../redux/slices/chainSlice";
-
-const listChains = [
-    "Base",
-    "Solana",
-    "Solana Devnet",
-    "Solana Testnet",
-];
-const logoChains = [
-    img_lib.logo_base,
-    img_lib.logo_solana,
-    img_lib.logo_solana,
-    img_lib.logo_solana,
-];
-const rpcs = [
-    "https://base.drpc.org",
-    "https://api.mainnet-beta.solana.com",
-    "https://api.devnet.solana.com",
-    "https://api.testnet.solana.com",
-];
-
-const listPages: string[] = ['token-page', 'earn-page', 'activity-page'];
-
-function Chains() {
-    const pageCurrent = useSelector((state: any) => state.page.value);
-    const [indexChain, setIndexChain] = useState(1);
-    const [showChains, setShowChains] = useState(false);
-    const [filter, setFilter] = useState('');
-    const dispatch = useDispatch();
-
-    const onChangeFilter = (e: any) => {
-        setFilter(e.target.value.toLowerCase());
-    };
-
-    return (
-        listPages.includes(pageCurrent) &&
-        <div className="chains">
-
-            <div className="current-chain"
-                onClick={() => setShowChains(true)}
-            >
-                <img className="logo-current-chain" alt="logo-current-chain" src={logoChains[indexChain]} />
-                {listChains[indexChain].toUpperCase() /*+ " ▾"*/}
-                <img className="logo-choose-chain" alt="logo-choose-chain" src={img_lib.choose_icon} />
-            </div>
-
-            {showChains &&
-                <>
-                    <div className="outer" onClick={() => setShowChains(false)} />
-                    <div className="chain-list">
-                        <div style={{ marginTop: '10px', marginBottom: '10px', fontSize: '15px' }}>Networks</div>
-                        <div className="wrap-filter-chain" style={{ marginBottom: '10px' }}>
-                            <img className="icon-find" src={img_lib.icon_find} />
-                            <input className="filter-chain" type='text' placeholder='Search for a chain' onChange={onChangeFilter} />
-                        </div>
-                        {listChains
-                            .filter(chain => chain.toLowerCase().includes(filter))
-                            .map((chain, index) => (
-                                <div
-                                    className={`chain-item`}
-                                    style={{ marginBottom: '5px' }}
-                                    onClick={() => {
-                                        setIndexChain(index);
-                                        setShowChains(false);
-                                        dispatch(changeCurrentChain(listChains[index]));
-                                        dispatch(changeRpc(rpcs[index]));
-                                    }}
-                                >
-                                    <img className="logo-chain-item" alt="logo-chain-item" src={logoChains[index]} />
-                                    <div className="content-chain-item">
-                                        <div className="row-1">{chain}</div>
-                                        <div className="row-2">
-                                            <div style={{ color: "#7F7D77" }}>{chain}</div>
-                                            <div style={{ color: "#fff" }}>.</div>
-                                            <div style={{ color: "#fff" }}>$0.0</div>
-                                        </div>
-                                    </div>
-                                    <img style={{ marginLeft: 'auto', height: '15px' }} src={img_lib[index === indexChain ? 'stared' : 'star']} />
-                                </div>
-                            ))}
-                    </div>
-                </>
-            }
-
+import { useEffect, useRef, useState } from "react";
+import { useDispatch, useSelector } from "react-redux";
+import { NETWORKS, networkFromName } from "../networks/catalog";
+import { selectNetwork } from "../redux/slices/chainSlice";
+import { logo_base } from "../img";
+import { CoinLogo } from "./CatalogLogo";
+import UiIcon from "./UiIcon";
+import "./styles/Chains.css";
+export default function Chains() {
+  const page = useSelector((s: any) => s.page.value),
+    current = useSelector((s: any) => s.chain.curr),
+    locked = useSelector((s: any) => Object.keys(s.chain.locks).length > 0),
+    network = networkFromName(current),
+    dispatch = useDispatch(),
+    dialog = useRef<HTMLDialogElement>(null),
+    search = useRef<HTMLInputElement>(null),
+    [open, setOpen] = useState(false),
+    [filter, setFilter] = useState("");
+  useEffect(() => {
+    try {
+      localStorage.setItem("bunny.network", network.id);
+      if (
+        location.protocol === "http:" &&
+        new URLSearchParams(location.search).has("surfpoolTest")
+      ) {
+        const url = new URL(location.href);
+        url.searchParams.set("network", network.id);
+        history.replaceState(null, "", url);
+      }
+    } catch {}
+  }, [network.id]);
+  useEffect(() => {
+    if (open && !locked) {
+      dialog.current?.showModal();
+      search.current?.focus();
+    } else {
+      dialog.current?.close();
+      setOpen(false);
+    }
+  }, [open, locked]);
+  if (!["token-page", "earn-page", "swap-page", "activity-page"].includes(page))
+    return null;
+  const rows = NETWORKS.filter((n) =>
+    (n.name + " " + n.label + " " + n.description)
+      .toLowerCase()
+      .includes(filter.toLowerCase())
+  );
+  return (
+    <>
+      <button
+        className="bw-network-trigger"
+        aria-label={`Select network. Current network: ${network.label}`}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        disabled={locked}
+        title={
+          locked
+            ? "Finish or cancel the current action before switching networks"
+            : network.description
+        }
+        onClick={() => {
+          setFilter("");
+          setOpen(true);
+        }}
+      >
+        <CoinLogo id="sol" />
+        <span>{network.label}</span>
+        <small>
+          {network.environment === "local"
+            ? "Local"
+            : network.environment === "test"
+            ? "Test"
+            : !network.capabilities.send
+            ? "Read only"
+            : "Live"}
+        </small>
+        <UiIcon name="chevron" />
+      </button>
+      <dialog
+        ref={dialog}
+        className="bw-network-dialog"
+        aria-labelledby="bw-network-title"
+        onCancel={() => setOpen(false)}
+        onClose={() => setOpen(false)}
+      >
+        <div className="bw-network-head">
+          <div>
+            <span className="bw-network-kicker">Bunny Wallet</span>
+            <h2 id="bw-network-title">Choose a network</h2>
+          </div>
+          <button
+            className="bw-icon-button"
+            aria-label="Close network chooser"
+            onClick={() => setOpen(false)}
+          >
+            <UiIcon name="close" />
+          </button>
         </div>
-    )
+        <label className="bw-sr-only" htmlFor="bw-network-search">
+          Search networks
+        </label>
+        <input
+          ref={search}
+          id="bw-network-search"
+          className="bw-network-search"
+          type="search"
+          placeholder="Search networks"
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+        />
+        {(["test", "local", "live"] as const).map((group) => {
+          const items = rows.filter((n) => n.environment === group);
+          return items.length ? (
+            <section
+              className="bw-network-group"
+              key={group}
+              aria-label={
+                group === "test"
+                  ? "Test networks"
+                  : group === "local"
+                  ? "Local network"
+                  : "Main networks"
+              }
+            >
+              <h3>
+                {group === "test"
+                  ? "Test networks"
+                  : group === "local"
+                  ? "Local development"
+                  : "Main networks"}
+              </h3>
+              {items.map((n) => (
+                <button
+                  key={n.id}
+                  className={`bw-network-option ${
+                    n.id === network.id ? "selected" : ""
+                  }`}
+                  disabled={!n.enabled || locked}
+                  aria-pressed={n.id === network.id}
+                  onClick={() => {
+                    dispatch(selectNetwork(n.id));
+                    setOpen(false);
+                  }}
+                >
+                  <>
+                    {n.family === "evm" ? (
+                      <img src={logo_base} alt="" />
+                    ) : (
+                      <CoinLogo id="sol" />
+                    )}
+                  </>
+                  <span>
+                    <strong>
+                      {n.label}
+                      {!n.enabled && <small>Not connected</small>}
+                    </strong>
+                    <small>{n.description}</small>
+                  </span>
+                  {n.id === network.id ? (
+                    <UiIcon name="check" />
+                  ) : (
+                    <UiIcon name="right" />
+                  )}
+                </button>
+              ))}
+            </section>
+          ) : null;
+        })}
+        {!rows.length && (
+          <p className="bw-network-empty" role="status">
+            No networks found.
+          </p>
+        )}
+        <p className="bw-network-note">
+          Your address stays the same on Solana. Balances and activity belong to
+          each network.
+        </p>
+      </dialog>
+    </>
+  );
 }
-
-export default Chains;

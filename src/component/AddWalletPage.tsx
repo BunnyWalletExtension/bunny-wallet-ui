@@ -1,12 +1,11 @@
 import './styles/AddWalletPage.css'
 import { useEffect, useState } from 'react';
 import * as bip39 from 'bip39';
-import * as img_lib from '../img/index'
-import * as func from '../functions/index';
-import { useDispatch } from 'react-redux';
+import UiIcon from './UiIcon';
+import {vaultRequest} from '../security/client';
+import {applyVaultStatus} from '../security/uiSession';
+import { useDispatch, useSelector } from 'react-redux';
 import { changePage } from '../redux/slices/pageSlice';
-import { useSelector } from 'react-redux';
-import { changeIndexWallet, changeWallets } from '../redux/slices/walletsSlice';
 
 const array = {
     3: Array.from({ length: 3 }, (_, i) => i + 1),
@@ -15,11 +14,11 @@ const array = {
 };
 
 function AddWalletPage() {
+    const [saving,setSaving]=useState(false);
     const [step, setStep] = useState(0);
     const [mnemonicLength, setMnemonicLength] = useState(12);
     const [mnemonic, setMnemonic] = useState('');
-    const indexWallet = useSelector((state: any) => state.wallets.indexWallet);
-    const password = useSelector((state: any) => state.password.value);
+    const indexWallet=useSelector((state:any)=>state.wallets.indexWallet);
     const dispatch = useDispatch();
 
     useEffect(() => {
@@ -60,14 +59,6 @@ function AddWalletPage() {
         pasteWords(paste, index);
     }
 
-    const copyToClipboard = (str: string) => {
-        navigator.clipboard.writeText(str).then(() => {
-            console.log('Mnemonic copied to clipboard:', str);
-        }).catch(err => {
-            console.error('Failed to copy mnemonic: ', err);
-        });
-    }
-
     const notify = (message: string, color: string) => {
         const el = document.querySelector('.notification') as HTMLDivElement;
         if (el) {
@@ -83,8 +74,7 @@ function AddWalletPage() {
     const generateMnemonic = () => {
         const mnemonic = bip39.generateMnemonic(mnemonicLength === 12 ? 128 : 256);
         pasteWords(mnemonic, 1);
-        copyToClipboard(mnemonic);
-        notify('Copied mnemonic to clipboard', '#87F422');
+        notify('Recovery phrase generated. Back it up offline.', '#87F422');
     }
 
     const onClickNext = () => {
@@ -95,7 +85,6 @@ function AddWalletPage() {
         });
         if (bip39.validateMnemonic(mnemonicWords.trim())) {
             setMnemonic(mnemonicWords.trim());
-            console.log('Valid mnemonic:', mnemonicWords.trim());
             setStep(step + 1);
         } else {
             notify('Invalid mnemonic', 'red');
@@ -103,6 +92,7 @@ function AddWalletPage() {
     }
 
     const createNewWallet = () => {
+        if(saving)return;
         const nameInput = document.querySelector('.name-wallet-input') as HTMLInputElement;
         const walletName = nameInput.value.trim();
         if (walletName === '') {
@@ -111,27 +101,12 @@ function AddWalletPage() {
             return;
         }
 
-        func.encryptSeed(mnemonic, password).then((encryptedData) => {
-            const newWallet = {
-                name: walletName,
-                mnemonic: encryptedData,
-            };
-            chrome.storage.local.get(['wallets'], (result) => {
-                let wallets = result.wallets || [];
-                wallets.push(newWallet);
-                const newIndex = indexWallet + (indexWallet === -1);
-                chrome.storage.local.set({ wallets: wallets }, () => {
-                    chrome.storage.local.set({ indexWallet: newIndex }, () => {
-                        dispatch(changeIndexWallet(newIndex));
-                        dispatch(changeWallets(wallets));
-                        dispatch(changePage('token-page'));
-                    });
-                });
-            });
-        }).catch((error) => {
-            console.error('Error creating wallet:', error);
-            notify('Error creating wallet', 'red');
-        });
+        setSaving(true);
+        vaultRequest('addWallet',{name:walletName,mnemonic}).then(status=>{
+            setMnemonic('');
+            document.querySelectorAll<HTMLInputElement>('.mnemonic-char').forEach(el=>{el.value='';});
+            applyVaultStatus(status);
+        }).catch(error=>notify(error.message,'red')).finally(()=>setSaving(false));
     }
 
     return (
@@ -158,70 +133,50 @@ function AddWalletPage() {
                 <div className='create-wallet'>
                 </div>
             } */}
-            {(indexWallet !== -1 || step > 0) && <img className='back-button' src={img_lib.back_button} onClick={clickBack} />}
+            {(indexWallet !== -1 || step > 0) && <button type='button' className='back-button back-control' aria-label='Go back' onClick={clickBack}><UiIcon name='back' /></button>}
             {step === 0 &&
                 <div className='import-mnemonic'>
-                    <div className='import-mnemonic-title'>Import your mnemonic or generate new</div>
+                    <div className='import-mnemonic-title'>Set up your wallet</div>
                     <div className='change-length'>
-                        <div className='length-12' onClick={() => changeMnemonicLength(12)}
+                        <button type='button' className='length-12' aria-pressed={mnemonicLength === 12} onClick={() => changeMnemonicLength(12)}
                             style={{
                                 backgroundColor: mnemonicLength === 12 ? '#2f2f2f' : '#010101',
                                 color: mnemonicLength === 12 ? '#87F422' : '#8D8B84'
                             }}
                         >
                             12 words
-                        </div>
-                        <div className='length-24' onClick={() => changeMnemonicLength(24)}
+                        </button>
+                        <button type='button' className='length-24' aria-pressed={mnemonicLength === 24} onClick={() => changeMnemonicLength(24)}
                             style={{
                                 backgroundColor: mnemonicLength === 24 ? '#2f2f2f' : '#010101',
                                 color: mnemonicLength === 24 ? '#87F422' : '#8D8B84'
                             }}
                         >
                             24 words
-                        </div>
+                        </button>
                     </div>
-                    {(array as any)[mnemonicLength / 4].map((item1: any) => {
-                        return (
+                    <div className={`mnemonic-grid ${mnemonicLength === 24 ? 'mnemonic-grid-24' : ''}`}>
+                        {(array as any)[mnemonicLength / 4].flatMap((item1: number) =>
                             array[4].map((item2) => {
+                                const wordIndex = (item1 - 1) * 4 + item2;
                                 return (
-                                    <>
-                                        <div className={`mnemonic-char-index tt-${(item1 - 1) * 4 + item2}`}
-                                            style={{
-                                                position: 'fixed',
-                                                top: `${(item1 - 1) * 50 + 109}px`,
-                                                right: `${65 + (4 - item2) * 85}px`,
-                                                zIndex: 1000,
-                                            }}
-                                        >
-                                            {`${(item1 - 1) * 4 + item2}.`}
-                                        </div>
-
-                                        <input className={`mnemonic-char tt-${(item1 - 1) * 4 + item2}`}
+                                    <div className='mnemonic-field' key={wordIndex}>
+                                        <label className='mnemonic-char-index' htmlFor={`mnemonic-word-${wordIndex}`}>{String(wordIndex).padStart(2, '0')}</label>
+                                        <input
+                                            id={`mnemonic-word-${wordIndex}`}
+                                            className={`mnemonic-char tt-${wordIndex}`}
                                             type='password'
-                                            style={{
-                                                position: 'fixed',
-                                                top: `${(item1 - 1) * 50 + 100}px`,
-                                                left: `${(item2 - 1) * 85 + 30}px`
-                                            }}
-                                            onFocus={() => {
-                                                const el = document.querySelector(`.mnemonic-char.tt-${(item1 - 1) * 4 + item2}`);
-                                                if (el) {
-                                                    (el as any)['type'] = 'text';
-                                                }
-                                            }}
-                                            onBlur={() => {
-                                                const el = document.querySelector(`.mnemonic-char.tt-${(item1 - 1) * 4 + item2}`);
-                                                if (el) {
-                                                    (el as any)['type'] = 'password';
-                                                }
-                                            }}
-                                            onPaste={(e) => onPasteMnemonic(e, (item1 - 1) * 4 + item2)}
+                                            autoComplete='off'
+                                            aria-label={`Recovery phrase word ${wordIndex}`}
+                                            onFocus={(event) => { event.currentTarget.type = 'text'; }}
+                                            onBlur={(event) => { event.currentTarget.type = 'password'; }}
+                                            onPaste={(e) => onPasteMnemonic(e, wordIndex)}
                                         />
-                                    </>
-                                )
+                                    </div>
+                                );
                             })
-                        )
-                    })}
+                        )}
+                    </div>
                     <div className='notification'
                         style={{
                             top: step === 0 ? (mnemonicLength === 12 ? '300px' : '400px') : '260px',
@@ -229,7 +184,7 @@ function AddWalletPage() {
                         }}
                     >
                     </div>
-                    <div className='next-button'
+                    <button type='button' className='next-button'
                         style={{
                             position: 'fixed',
                             top: mnemonicLength === 12 ? '330px' : '430px',
@@ -238,8 +193,8 @@ function AddWalletPage() {
                         onClick={onClickNext}
                     >
                         Next
-                    </div>
-                    <div className='gen-mnemonic-button'
+                    </button>
+                    <button type='button' className='gen-mnemonic-button'
                         style={{
                             position: 'fixed',
                             top: mnemonicLength === 12 ? '390px' : '490px',
@@ -248,16 +203,16 @@ function AddWalletPage() {
                         onClick={generateMnemonic}
                     >
                         Generate Mnemonic
-                    </div>
+                    </button>
                 </div>
             }
             {step === 1 &&
                 <div className='create-name-wallet'>
-                    <div className='create-name-wallet-title'>Wallet Name</div>
-                    <input className='name-wallet-input' type='text' placeholder="Your wallet's name" />
-                    <div className='create-name-wallet-button' onClick={createNewWallet}>
+                    <label className='create-name-wallet-title' htmlFor='wallet-name'>Wallet name</label>
+                    <input id='wallet-name' className='name-wallet-input' type='text' placeholder="Your wallet's name" />
+                    <button type='button' className='create-name-wallet-button' disabled={saving} onClick={createNewWallet}>
                         Create Wallet
-                    </div>
+                    </button>
                 </div>
             }
         </div>

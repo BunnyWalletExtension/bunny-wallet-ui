@@ -1,100 +1,120 @@
 import "./styles/LoginPage.css";
 import { useEffect, useState } from "react";
-import { useDispatch } from "react-redux";
-import { changePassword } from "../redux/slices/passwordSlice";
-import * as func from "../functions/index";
-import * as img_lib from "../img/index";
+import {INVALID_CREDENTIALS} from "../functions/auth";
+import {vaultRequest} from "../security/client";
+import {applyVaultStatus} from "../security/uiSession";
+import BunnyMascot from "./BunnyMascot";
 
 function LoginPage() {
-	const dispatch = useDispatch();
 	const [signedUp, setSignedUp] = useState(false);
+	const [passwordVisible, setPasswordVisible] = useState(false);
+	const [formMessage, setFormMessage] = useState("");
+
+	const [ready, setReady] = useState(false);
+	const [busy, setBusy] = useState(false);
+	const [storageAvailable, setStorageAvailable] = useState(false);
+	const [damaged, setDamaged] = useState(false);
 
 	useEffect(() => {
-		if (typeof chrome !== "undefined" && chrome.storage) {
-			chrome.storage.local.get(["hashPassword"], (result) => {
-				setSignedUp(!!result.hashPassword);
-			});
-		}
+		let active = true;
+        vaultRequest().then(data=>{
+            if(!active)return;
+            setStorageAvailable(true);setSignedUp(data.credentialState!=='new');
+            setDamaged(data.credentialState==='damaged');
+            if(data.credentialState==='damaged')setFormMessage(INVALID_CREDENTIALS);
+        }).catch(e=>{if(active)setFormMessage(e.message);}).finally(()=>{if(active)setReady(true);});
+		return () => { active = false; };
 	}, []);
 
-	const onChangeConfirm = () => {
-		const passwordNew = document.querySelector(".password-new") as HTMLInputElement;
-		const passwordConfirm = document.querySelector(".password-confirm") as HTMLInputElement;
-		const element = document.querySelector(".password-not-match") as HTMLDivElement;
-		if (passwordNew.value !== passwordConfirm.value) {
-			element.style.opacity = "1";
-		} else {
-			element.style.opacity = "0";
-		}
+	const submit = async (event: React.FormEvent<HTMLFormElement>) => {
+		event.preventDefault();
+		if (busy || !ready || damaged) return;
+		const form = event.currentTarget;
+		const fields = new FormData(form);
+		const password = String(fields.get('password') || '');
+		setBusy(true);
+		setFormMessage('');
+		try {
+			if (signedUp) {
+				const status=await vaultRequest('unlock',{password});
+                form.reset();applyVaultStatus(status);
+			} else {
+				await vaultRequest('create',{password,confirmation:String(fields.get('confirmation')||'')});
+				form.reset();
+				setSignedUp(true);
+				setPasswordVisible(false);
+				setFormMessage('Account created. Enter the same password to unlock.');
+			}
+		} catch (error) {
+            // A vault write may have completed before a later storage check failed.
+            // Recover through Unlock instead of inviting another account creation.
+            if(!signedUp){
+                try {
+                    const saved=await vaultRequest();
+                    if(saved.credentialState==='ready'){
+                        form.reset();setSignedUp(true);setPasswordVisible(false);
+                        setFormMessage('An account is saved on this device. Unlock with its password to continue.');
+                        return;
+                    }
+                } catch { /* Preserve the original storage error below. */ }
+            }
+			setFormMessage(error instanceof Error ? error.message : 'Could not unlock. Please try again.');
+		} finally { setBusy(false); }
 	};
 
-	const createNewAccount = async () => {
-		const passwordNew = document.querySelector(".password-new") as HTMLInputElement;
-		const passwordConfirm = document.querySelector(".password-confirm") as HTMLInputElement;
-		if (passwordNew.value !== passwordConfirm.value) return;
-		const { hash: hashPass, salt: saltPass } = await func.hashPassword(passwordNew.value);
-		if (typeof chrome !== "undefined" && chrome.storage) {
-			console.log(hashPass, saltPass);
-			chrome.storage.local.set({ hashPassword: hashPass }, () => {
-				console.log("Hash password saved:", hashPass);
-			});
-			chrome.storage.local.set({ saltPassword: saltPass }, () => {
-				console.log("Salt password saved:", saltPass);
-			});
-		}
-		setSignedUp(true);
-	};
-
-	const logIn = async () => {
-		const passwordInput = document.querySelector(".password-input") as HTMLInputElement;
-		console.log(passwordInput.value);
-		if (!passwordInput.value) return;
-		if (typeof chrome !== "undefined" && chrome.storage) {
-			let hashPass: string = "",
-				saltPass: number[] = [];
-			chrome.storage.local.get(["hashPassword"], (result1) => {
-				hashPass = result1.hashPassword || "";
-				chrome.storage.local.get(["saltPassword"], async (result2) => {
-					saltPass = result2.saltPassword || [];
-					if (hashPass === "" || saltPass.length === 0) {
-						chrome.storage.local.remove(["saltPassword", "hashPassword"], () => {});
-						return;
-					}
-					if (hashPass && (await func.verifyPassword(passwordInput.value, hashPass, saltPass))) {
-						chrome.storage.local.set({ password: passwordInput.value }, () => {
-							chrome.storage.local.set({ timeLogIn: new Date(Date.now()).toISOString() }, () => {
-								dispatch(changePassword(passwordInput.value));
-							});
-						});
-					}
-				});
-			});
-		}
-	};
-
+    const reset=async()=>{
+        if(busy||!window.confirm('Reset BunnyWalletUI? This permanently removes all local wallets, vault and settings. You need your recovery phrase to restore old wallets.'))return;
+        setBusy(true);setFormMessage('');
+        try{
+            await vaultRequest('reset',{confirmation:'RESET BUNNY WALLET'});
+            setSignedUp(false);setDamaged(false);setPasswordVisible(false);
+            document.querySelectorAll<HTMLInputElement>('.login-form input').forEach(input=>{input.value='';});
+            setFormMessage('Local data reset. Create a new account to start again.');
+        }catch(e){setFormMessage(e instanceof Error?e.message:String(e));}finally{setBusy(false);}
+    };
 	return (
 		<div className="login-page">
-			<img className="books" alt="books" src={img_lib.books} />
-			<img className="bunny_logo" alt="bunny_logo" src={img_lib.bunny_logo} />
-			<div className="name-wallet">Bunny Wallet</div>
-			<div className="slogan">Securely store and transact with ease.</div>
+			<BunnyMascot className="bunny-login-friend"/>
+			<div className="login-eyebrow">Your wallet, your keys</div>
+			<div className="name-wallet">{signedUp ? 'Welcome back' : 'Welcome to Bunny'}</div>
+			<div className="slogan">Your digital assets, all in one place.</div>
 			{signedUp ? (
-				<div>
-					<input className="password-input" type="password" placeholder="Enter your password" />
-					<button className="unlock-button" onClick={logIn}>
-						Unlock
+				<form className="login-form" onSubmit={submit} aria-busy={busy}>
+					<div className="password-field">
+						<label htmlFor="wallet-password">Master password</label>
+						<div className="password-input-wrap">
+							<input name="password" id="wallet-password" className="password-input" type={passwordVisible ? "text" : "password"} autoComplete="current-password" placeholder="Enter your password" />
+							<button className="password-visibility" type="button" aria-label={passwordVisible ? "Hide password" : "Show password"} onClick={() => setPasswordVisible(!passwordVisible)}>{passwordVisible ? "Hide" : "Show"}</button>
+						</div>
+					</div>
+					<div className="password-not-match" role="status" aria-live="polite">{formMessage}</div>
+					<button className="unlock-button" type="submit" disabled={!ready || busy || !storageAvailable || damaged}>
+						{busy ? "Unlocking…" : "Unlock"}
 					</button>
-				</div>
+				</form>
 			) : (
-				<div>
-					<input className="password-new" type="password" placeholder="Enter new password" />
-					<input className="password-confirm" type="password" placeholder="Confirm password" onChange={onChangeConfirm} />
-					<div className="password-not-match">Passwords do not match</div>
-					<button className="create-account-button" onClick={createNewAccount}>
-						Create Account
+				<form className="login-form" onSubmit={submit} aria-busy={busy}>
+					<div className="password-field">
+						<label htmlFor="new-wallet-password">Create a master password</label>
+						<div className="password-input-wrap">
+							<input name="password" id="new-wallet-password" className="password-new" type={passwordVisible ? "text" : "password"} autoComplete="new-password" minLength={8} placeholder="At least 8 characters" />
+							<button className="password-visibility" type="button" aria-label={passwordVisible ? "Hide password" : "Show password"} onClick={() => setPasswordVisible(!passwordVisible)}>{passwordVisible ? "Hide" : "Show"}</button>
+						</div>
+					</div>
+					<div className="password-field">
+						<label htmlFor="confirm-wallet-password">Confirm password</label>
+						<div className="password-input-wrap">
+							<input name="confirmation" id="confirm-wallet-password" className="password-confirm" type={passwordVisible ? "text" : "password"} autoComplete="new-password" minLength={8} placeholder="Re-enter your password" />
+							<button className="password-visibility" type="button" aria-label={passwordVisible ? "Hide password" : "Show password"} onClick={() => setPasswordVisible(!passwordVisible)}>{passwordVisible ? "Hide" : "Show"}</button>
+						</div>
+					</div>
+					<div className="password-not-match" role="status" aria-live="polite">{formMessage}</div>
+					<button className="create-account-button" type="submit" disabled={!ready || busy || !storageAvailable || damaged}>
+						{busy ? "Creating…" : "Create Account"}
 					</button>
-				</div>
-			)}
+				</form>
+            )}
+            {signedUp&&<button type="button" className="bunny-reset-button" disabled={busy||!storageAvailable} onClick={reset}>Reset local wallet</button>}
 		</div>
 	);
 }

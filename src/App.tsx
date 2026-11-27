@@ -1,90 +1,133 @@
-import './App.css'
-import LoginPage from './component/LoginPage'
-import TokensPage from './component/TokensPage'
-import EarnPage from './component/EarnPage'
-import Chains from './component/Chains'
-import SwitchPage from './component/SwitchPage'
-import AddWalletPage from './component/AddWalletPage'
-import Accounts from './component/Accounts'
-import SwapPage from './component/SwapPage'
-import ActivityPage from './component/ActivityPage'
-import Transaction from './component/Transaction'
-import { useSelector } from 'react-redux';
-import { useEffect } from 'react'
-import { useDispatch } from 'react-redux'
-import { changePassword } from './redux/slices/passwordSlice'
-import { changePage } from './redux/slices/pageSlice'
-import { changeIndexWallet, changeWallets } from './redux/slices/walletsSlice'
-import { changeShowTxs } from './redux/slices/txsSlice'
+import { acquireNetworkLock } from "./networks/operationLock";
+import { vaultRequest } from "./security/client";
+import { applyVaultStatus, clearVaultUI } from "./security/uiSession";
+import BunnyMascot from "./component/BunnyMascot";
+import "./App.css";
+import WalletWorkspace from "./component/WalletWorkspace";
+import { networkFromName } from "./networks/catalog";
+import { localTestKey } from "./surfpoolTestSession";
+import UiIcon from "./component/UiIcon";
+import LoginPage from "./component/LoginPage";
+import Chains from "./component/Chains";
+import SwitchPage from "./component/SwitchPage";
+import AddWalletPage from "./component/AddWalletPage";
+import Accounts from "./component/Accounts";
+import { useSelector } from "react-redux";
+import { useEffect, useState } from "react";
 
-function App() {
-    const pageCurrent = useSelector((state: any) => state.page.value);
-    const password = useSelector((state: any) => state.password.value);
-    const indexWallet = useSelector((state: any) => state.wallets.indexWallet);
-    const dispatch = useDispatch();
+function App({
+  onMotionChange,
+}: { onMotionChange?: (value: boolean) => void } = {}) {
+  const currentNetwork = useSelector((state: any) => state.chain.curr);
+  const network = networkFromName(currentNetwork);
+  const pageCurrent = useSelector((state: any) => state.page.value);
+  const [motion, setMotion] = useState(true);
 
-    useEffect(() => {
-        chrome.runtime.onMessage.addListener((message) => {
-            if (message.type === 'SHOW_TRANSACTION') {
-                dispatch(changeShowTxs(true));
-            }
-        });
-
-        chrome.storage.local.get(['timeLogIn', 'password', 'wallets', 'indexWallet'], (result) => {
-            if (result.password) {
-                dispatch(changePassword(result.password));
-            }
-            if (result.wallets) {
-                dispatch(changeWallets(result.wallets));
-            }
-            if (result.indexWallet !== undefined) {
-                dispatch(changeIndexWallet(result.indexWallet));
-            } else {
-                if (result.wallets && result.wallets.length > 0) {
-                    dispatch(changeIndexWallet(0));
-                }
-            }
-            if (result.timeLogIn) {
-                const diff = Number(new Date(Date.now())) - Number(new Date(result.timeLogIn));
-                if (diff > 1000 * 60 * 60 * 24) {
-                    chrome.storage.local.remove(['password', 'timeLogIn'], () => { });
-                    dispatch(changePassword(''));
-                    dispatch(changePage('login-page'));
-                }
-            }
-        });
-    }, []);
-
-    useEffect(() => {
-        if (pageCurrent !== 'login-page' && pageCurrent !== 'add-wallet-page' && indexWallet === -1) {
-            dispatch(changePage('add-wallet-page'));
+  useEffect(() => {
+    if (!localTestKey)
+      void vaultRequest("network.select", { networkId: network.id }).catch(
+        () => {}
+      );
+  }, [network.id]);
+  useEffect(() => {
+    if (localTestKey) return;
+    let live = true,
+      release: (() => void) | undefined;
+    const sync = async () => {
+      try {
+        const v = (await vaultRequest("transaction.active")) as unknown;
+        if (!live) return;
+        if (v && !release) release = acquireNetworkLock();
+        if (!v && release) {
+          release();
+          release = undefined;
         }
-    }, [pageCurrent, indexWallet]);
+      } catch {}
+    };
+    void sync();
+    const timer = setInterval(sync, 750);
+    return () => {
+      live = false;
+      clearInterval(timer);
+      release?.();
+    };
+  }, []);
+  useEffect(() => {
+    let active = true;
+    const sync = () =>
+      vaultRequest()
+        .then((s) => {
+          if (active) applyVaultStatus(s);
+        })
+        .catch(() => {
+          if (active) clearVaultUI();
+        });
+    const listener = (message: { channel?: string; type?: string }) => {
+      if (message.channel === "bunny-vault-event" && message.type === "locked")
+        clearVaultUI();
+    };
+    if (localTestKey || typeof chrome === "undefined") return;
+    chrome.runtime?.onMessage?.addListener(listener);
+    sync();
+    const timer = setInterval(sync, 5000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      chrome.runtime?.onMessage?.removeListener(listener);
+    };
+  }, []);
 
-    useEffect(() => {
-        if (password !== '') {
-            if (indexWallet !== -1) {
-                dispatch(changePage('token-page'));
-            } else {
-                dispatch(changePage('add-wallet-page'));
-            }
-        }
-    }, [password, indexWallet])
-
-    return (
-        <div className='App'>
-            <Chains />
-            <Accounts />
-            {pageCurrent === 'login-page' && <LoginPage />}
-            {pageCurrent === 'add-wallet-page' && <AddWalletPage />}
-            {pageCurrent === 'token-page' && <TokensPage />}
-            {pageCurrent === 'earn-page' && <EarnPage />}
-            {pageCurrent === 'swap-page' && <SwapPage />}
-            {pageCurrent === 'activity-page' && <ActivityPage />}
-            <SwitchPage />
-            <Transaction />
-        </div>
-    )
+  return (
+    <div className="App bunny-extension" data-motion={motion ? "on" : "off"}>
+      <Chains />
+      {localTestKey ? (
+        <button
+          className="wrap-user-logo"
+          disabled
+          aria-label="Temporary wallet"
+        >
+          <UiIcon name="user" />
+        </button>
+      ) : (
+        <Accounts />
+      )}
+      {["token-page", "earn-page", "swap-page", "activity-page"].includes(
+        pageCurrent
+      ) && (
+        <button
+          type="button"
+          className="bunny-extension-motion"
+          aria-label={motion ? "Pause bunny motion" : "Enable bunny motion"}
+          aria-pressed={!motion}
+          onClick={() => {
+            setMotion(!motion);
+            onMotionChange?.(!motion);
+          }}
+        >
+          <BunnyMascot />
+        </button>
+      )}
+      {pageCurrent === "login-page" && <LoginPage />}
+      {pageCurrent === "add-wallet-page" && <AddWalletPage />}
+      {["token-page", "earn-page", "swap-page", "activity-page"].includes(
+        pageCurrent
+      ) && (
+        <WalletWorkspace
+          key={network.id}
+          mode={
+            pageCurrent === "earn-page"
+              ? "earn"
+              : pageCurrent === "swap-page"
+              ? "swap"
+              : pageCurrent === "activity-page"
+              ? "activity"
+              : "assets"
+          }
+        />
+      )}
+      <SwitchPage />
+    </div>
+  );
 }
 
-export default App
+export default App;

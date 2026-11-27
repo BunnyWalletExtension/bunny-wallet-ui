@@ -1,0 +1,44 @@
+[
+  {
+    "path": "coins/sol.png",
+    "assetUrl": "https://raw.githubusercontent.com/solana-labs/token-list/main/assets/mainnet/So11111111111111111111111111111111111111112/logo.png",
+    "officialSite": "https://jup.ag/",
+    "sha256": "943c48e760ec717f55363835067d501ff4bd6825a29732a18955e141ba536602",
+    "bytes": 32126
+  },
+  {
+    "path": "coins/usdc.png",
+    "assetUrl": "https://raw.githubusercontent.com/solana-labs/token-list/main/assets/mainnet/EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v/logo.png",
+    "officialSite": "https://jup.ag/",
+    "sha256": "6d14601d0b1109046e366592b8c0f256ffb075f69180b65dddd97ae665d49f9e",
+    "bytes": 9276
+  },
+  {
+    "path": "protocols/jupiter.png",
+    "assetUrl": "https://jup.ag/favicon-96x96.png?v=3",
+    "officialSite": "https://jup.ag/",
+    "sha256": "6d18cee31f3539885f84e635b88b690954f193e35eb4ecff7e991163c00308fa",
+    "bytes": 11348
+  },
+  {
+    "path": "protocols/save.png",
+    "assetUrl": "https://d22m18a7q7pf6d.cloudfront.net/favicon-96x96.png",
+    "officialSite": "https://save.finance/",
+    "sha256": "8af687374090e8bb0fb49d582827a5627db6769fed892f6932ddaa9be549a740",
+    "bytes": 6124
+  },
+  {
+    "path": "protocols/wasabi.png",
+    "assetUrl": "https://wasabi.xyz/favicon-96x96.png",
+    "officialSite": "https://wasabi.xyz/",
+    "sha256": "9ae876e6bb68e20ce5d631cf1cfff046e1a20ba1239ebc8f679fc1894c29dab9",
+    "bytes": 4689
+  },
+  {
+    "path": "coins/usdt.svg",
+    "assetUrl": "https://tether.to/images/logoCircle.svg",
+    "officialSite": "https://tether.to/en/media/",
+    "sha256": "7c9f13b068996186c4df0f3dcdeeeb86e11cee6d8a9e7597cec19ccee164d7c5",
+    "bytes": 1208
+  }
+]

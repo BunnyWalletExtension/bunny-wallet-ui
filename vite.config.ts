@@ -18,6 +18,8 @@ export default defineConfig({
     ],
     server: {
         port: 3000,
+        host: '127.0.0.1',
+        proxy: { '/api/surfpool': { target: 'http://127.0.0.1:18787', rewrite: p => p.replace(/^\/api\/surfpool/, '') } },
     },
     resolve: {
         alias: {
@@ -28,6 +30,7 @@ export default defineConfig({
         rollupOptions: {
             input: {
                 popup: 'index.html',
+                approval: 'approval.html',
                 content: 'src/content-script/index.ts',
                 background: 'src/background-script/index.ts',
                 provider: 'src/provider-script/index.ts',

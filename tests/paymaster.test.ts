@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {Keypair,PublicKey,TransactionMessage,VersionedTransaction,TransactionInstruction} from '@solana/web3.js';
+import {Buffer} from 'buffer';
+import {validateSponsoredQuote,feeCap,feeText,type SponsoredQuote} from '../src/security/paymaster';
+const owner=Keypair.generate().publicKey,sponsor=Keypair.generate().publicKey,token=new PublicKey('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA'),mint=new PublicKey('EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'),ata=(key:PublicKey)=>PublicKey.findProgramAddressSync([key.toBuffer(),token.toBuffer(),mint.toBuffer()],new PublicKey('ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL'))[0];
+const data=Buffer.alloc(9);data[0]=3;data.writeBigUInt64LE(2000n,1);
+const msg=new TransactionMessage({payerKey:sponsor,recentBlockhash:Keypair.generate().publicKey.toBase58(),instructions:[new TransactionInstruction({programId:token,data,keys:[{pubkey:ata(owner),isSigner:false,isWritable:true},{pubkey:ata(sponsor),isSigner:false,isWritable:true},{pubkey:owner,isSigner:true,isWritable:false}]})]}).compileToV0Message(),tx=new VersionedTransaction(msg),request={action:'send',asset:'USDC',amount:'1'},policy={asset:'USDC' as const,maxFeeUnits:'5000000'},config={enabled:true,sponsor:sponsor.toBase58()},rpc={isBlockhashValid:async()=>({value:true}),getAddressLookupTable:async()=>({value:null})} as any;
+const q:SponsoredQuote={id:'test',owner:owner.toBase58(),sponsor:sponsor.toBase58(),feeAsset:'USDC',feeUnits:'2000',networkFeeLamports:'10000',rentLamports:'0',expiresAt:Date.now()+60000,transaction:Buffer.from(tx.serialize()).toString('base64'),blockhash:msg.recentBlockhash,lastValidBlockHeight:1,request,network:'local-surfpool',pricing:{source:'local-fixture',solUsdMicros:'150000000'}};
+await validateSponsoredQuote(q,owner,request,policy,config,rpc);
+for(const patch of [{feeUnits:'5000001'},{feeUnits:'1999'},{feeAsset:'USDT'},{sponsor:owner.toBase58()},{owner:sponsor.toBase58()},{expiresAt:0},{request:{...request,amount:'10'}},{network:'mainnet'}])await assert.rejects(()=>validateSponsoredQuote({...q,...patch} as SponsoredQuote,owner,request,policy,config,rpc));
+await assert.rejects(()=>validateSponsoredQuote(q,owner,request,policy,config,{...rpc,isBlockhashValid:async()=>({value:false})}));
+const bad=VersionedTransaction.deserialize(Buffer.from(q.transaction,'base64'));bad.message.compiledInstructions[0].data[1]^=1;await assert.rejects(()=>validateSponsoredQuote({...q,transaction:Buffer.from(bad.serialize()).toString('base64')},owner,request,policy,config,rpc));
+assert.equal(feeCap('USDC'),'5000000');assert.equal(feeText('1234','USDC'),'0.001234 USDC');
+console.log('PASS paymaster vault verifier: pinned sponsor, owner, action, fee cap, exact token payment and local blockhash');
