@@ -4,6 +4,15 @@ BunnyWallet sẽ là website để người dùng phân bổ vốn vào **chiế
 
 **Phạm vi MVP đề xuất** gồm hai chiến lược, danh mục theo kỳ và vòng đời đầu tư bằng tiền mô phỏng. Mục tiêu trong sáu tuần là chạy được luồng từ chọn chiến lược đến nhận tiền tất toán trên website. Giao dịch và lưu ký tiền thật có mốc nghiệm thu riêng.
 
+## Chạy website thử nghiệm
+
+```sh
+npm ci
+npm run dev
+```
+
+Mở [localhost:3000](http://localhost:3000). Bản hiện tại có hai chiến lược mẫu, màn xem và xác nhận phân bổ vốn, Portfolio lưu trong trình duyệt, cùng luồng tất toán mô phỏng. Mục **Markets** đọc dữ liệu công khai từ Kalshi qua API của website. Danh mục mẫu dùng giá và kết quả mô phỏng. Chạy `npm test` để kiểm tra sổ cái và `npm run build` để tạo bản production.
+
 ## 1. Mô hình sản phẩm
 
 | Vai trò | Làm được gì |
