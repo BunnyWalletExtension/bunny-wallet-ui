@@ -85,6 +85,16 @@ Ví dụ mô phỏng, một kỳ nhận 1.000 USDC và nhà đầu tư góp 100 
 - Chuyển bộ đọc Kalshi và phép tính theo độ sâu có ca kiểm thử. Dựng luồng kiểm tra độc lập **đọc market → báo giá → tạo lệnh mô phỏng → ghi fill**.
 - Chốt trạng thái kỳ và ma trận phân quyền vận hành. Chạy thử một kỳ có hai nhà đầu tư để phát hiện lỗi chia tiền trước khi mở rộng giao diện.
 
+### USDC lending trên Solana Mainnet
+
+Trong **USDC lending**, bấm **Connect wallet** và chọn ví Solana hỗ trợ Wallet Standard. Website đọc số dư USDC, vị thế và mức lãi cơ sở hiện tại từ Jupiter Lend USDC Earn và Kamino Earn Steakhouse USDC. Phần so sánh dùng lãi cơ sở, loại trừ ưu đãi. Lãi suất thay đổi theo giao thức.
+
+Chọn nhà cung cấp, số USDC và xem lại giao dịch. Máy chủ dựng giao dịch chưa ký từ API chính thức, kiểm tra chương trình, tài khoản và mô phỏng bằng RPC. Ví người dùng ký và gửi lên Mainnet. Ví cần SOL để trả phí. Khoản gửi Jupiter nhận jlUSDC. Khoản gửi Kamino nhận cổ phần trong ví để có thể rút toàn bộ về cùng ví. Với Kamino, quản lý cổ phần đã stake hoặc lệnh rút cần thanh khoản bổ sung trực tiếp trên Kamino.
+
+`SOLANA_MAINNET_RPC_URL` có thể trỏ tới RPC Mainnet riêng nếu cần hạn mức cao hơn RPC mặc định. `JUPITER_API_KEY` là khóa máy chủ tùy chọn cho API Jupiter. Sau khi kết nối, máy chủ dùng địa chỉ công khai để đọc vị thế trên cả hai giao thức. Chữ ký giao dịch luôn do ví cấp.
+
+Lending Mainnet hiện thực thi trực tiếp bằng ví người dùng. Managed vault dự đoán bên dưới dùng vốn mô phỏng và kế hoạch phân bổ của vault không điều chuyển tài sản thật. [Jupiter Earn API](https://developers.jup.ag/docs/lend/earn/api) · [Kamino Earn API](https://docs.kamino.com/build/api-reference/earn/actions/deposit/kvault-deposit)
+
 ### Managed vault mô phỏng
 
 Nạp USDC mô phỏng vào **Paper wallet**, chuyển số vốn muốn đầu tư vào vault, rồi chọn mục tiêu và kỳ hạn. Mục tiêu ánh xạ sang điểm chấp nhận rủi ro nội bộ. Kỳ hạn Short, Medium và Long tương ứng 30, 60 và 90 ngày mô phỏng. Vault chọn rổ mẫu có kỳ phân giải dài nhất vẫn nằm trong kỳ hạn, sau đó kiểm tra hạn mức tầng trước khi báo phương án.
@@ -95,9 +105,9 @@ Nạp USDC mô phỏng vào **Paper wallet**, chuyển số vốn muốn đầu 
 | Balanced | 50/100 | 25% | 60% / 40% / 0% |
 | Speculation | 85/100 | 50% | 15% / 30% / 55% |
 
-Màn xem trước hiển thị số USDC vào từng tầng, vốn còn lại sang lending và mức lỗ khi tất cả vị thế mẫu cùng thua. Điểm chấp nhận rủi ro mô tả lựa chọn của người dùng. Tỷ trọng và trần vốn là tham số của demo BunnyWallet. Lending dùng APY giả định 5% trong kỳ. Mức phân bổ tối thiểu vào rổ là 25 USDC. Khi không đủ ngưỡng, toàn bộ số dư của kỳ vào lending mô phỏng.
+Màn xem trước hiển thị số USDC vào từng tầng, phần vốn chưa phân bổ và mức lỗ khi tất cả vị thế mẫu cùng thua. Điểm chấp nhận rủi ro mô tả lựa chọn của người dùng. Tỷ trọng và trần vốn là tham số của demo BunnyWallet. Mức phân bổ tối thiểu vào rổ là 25 USDC. Vốn mô phỏng chưa phân bổ được giữ bằng USDC trong kỳ.
 
-Sau khi xác nhận, vốn đã phân bổ được giữ trong kỳ. Vốn nạp thêm vẫn có thể rút hoặc dùng vào kỳ sau. Tất toán ghi riêng tiền thu từ rổ, gốc lending và lãi. Người dùng có thể rút số dư thanh khoản về ví mô phỏng. Website lưu sổ cái trong trình duyệt.
+Sau khi xác nhận, vốn đã phân bổ được giữ trong kỳ. Vốn nạp thêm vẫn có thể rút hoặc dùng vào kỳ sau. Tất toán ghi riêng tiền thu từ rổ và USDC chưa phân bổ được hoàn lại. Người dùng có thể rút số dư thanh khoản về ví mô phỏng. Website lưu sổ cái trong trình duyệt.
 
 ### Phân tích rủi ro và gợi ý phân bổ
 

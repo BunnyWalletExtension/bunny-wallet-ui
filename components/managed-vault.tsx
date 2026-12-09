@@ -5,7 +5,7 @@ import { ArrowDown, ArrowRight, Layers3, Wallet } from "lucide-react";
 import { products } from "../lib/products";
 import { budgetCents, MINIMUM, strategies, usd, type Ledger } from "../lib/strategies";
 import {
-  deployVault, paperTransfer, quoteVault, settleVault, VAULT_APY, vaultFor, vaultHorizons, vaultProfiles, vaultScenarios,
+  deployVault, paperTransfer, quoteVault, settleVault, vaultFor, vaultHorizons, vaultProfiles, vaultScenarios,
   type CycleScenario, type VaultHorizon, type VaultProfile, type VaultQuote,
 } from "../lib/vault";
 
@@ -20,7 +20,7 @@ function Routing({ quote }: { quote: VaultQuote }) {
     <>
       <dl className="vault-routing">
         <div><dt><span className="routing-dot prediction" /> Prediction markets</dt><dd>{usd(quote.prediction)} <small>{percent(quote.prediction)}</small></dd></div>
-        <div><dt><span className="routing-dot lending" /> USDC lending</dt><dd>{usd(quote.lending)} <small>{percent(quote.lending)}</small></dd></div>
+        <div><dt><span className="routing-dot lending" /> Unallocated USDC</dt><dd>{usd(quote.lending)} <small>{percent(quote.lending)}</small></dd></div>
       </dl>
       <div className="vault-bar" aria-hidden="true"><span style={{ width: percent(quote.prediction) }} /></div>
       {basket ? (
@@ -34,13 +34,13 @@ function Routing({ quote }: { quote: VaultQuote }) {
           </table>
         </div>
       ) : (
-        <p className="muted">All vault funds stay in lending for this cycle. Prediction allocation requires an eligible basket and at least $25 within the exposure cap.</p>
+        <p className="muted">Prediction allocation requires an eligible basket and at least $25 within the exposure cap.</p>
       )}
       <dl className="receipt">
         <dt>Risk preference</dt><dd>{profile.risk}/100</dd>
         <dt>Prediction exposure cap</dt><dd>{profile.maxExposure}% of vault</dd>
         <dt>Loss if all modeled positions lose</dt><dd>{usd(Math.max(0, quote.prediction - quote.predictionProceeds.worst))}</dd>
-        <dt>Estimated lending interest · {VAULT_APY * 100}% model APY</dt><dd>{usd(quote.interest)}</dd>
+        {quote.interest > 0 && <><dt>Legacy simulated interest</dt><dd>{usd(quote.interest)}</dd></>}
       </dl>
     </>
   );
@@ -95,7 +95,7 @@ export function ManagedVault({ ledger, loaded, save }: { ledger: Ledger; loaded:
     <section className="content-section managed-vault strategy-section" id="vault" aria-labelledby="vault-title">
       <div className="section-heading">
         <div><p className="section-label"><span /> MANAGE</p><h2 id="vault-title">Managed vault</h2></div>
-        <p>Fund the paper wallet, move USDC into the vault and choose an investment objective. Unallocated capital earns modeled lending interest during the cycle.</p>
+        <p>Use paper USDC to preview a managed prediction allocation. To supply real USDC, connect your wallet in <a href="#lending">USDC lending</a>.</p>
       </div>
       <div className="vault-balance-grid">
         <article className="vault-card">
@@ -133,7 +133,7 @@ export function ManagedVault({ ledger, loaded, save }: { ledger: Ledger; loaded:
             </div>
             <button type="button" className="button dark" disabled={busy} onClick={() => {
               const cycleId = vault.cycle?.id;
-              if (cycleId) void transact((current) => settleVault(current, cycleId, scenario), "Prediction proceeds and lending funds returned to the vault.");
+              if (cycleId) void transact((current) => settleVault(current, cycleId, scenario), "Paper proceeds and unallocated funds returned to the vault.");
             }}>Settle vault cycle <ArrowRight size={15} /></button>
           </div>
         </article>
@@ -168,7 +168,7 @@ export function ManagedVault({ ledger, loaded, save }: { ledger: Ledger; loaded:
             <Routing quote={draft.quote} />
             <button className="button dark" type="button" disabled={busy} onClick={() => {
               void transact((current) => deployVault(current, draft.quote, draft.id, Date.now()),
-                "Vault cycle started. Unallocated USDC moved into modeled lending.");
+                "Paper vault cycle started.");
             }}>Start vault cycle <ArrowRight size={15} /></button>
           </section>}
         </article>
@@ -187,8 +187,8 @@ export function ManagedVault({ ledger, loaded, save }: { ledger: Ledger; loaded:
           <div className="vault-card-heading"><h3>Latest settlement</h3><span className="label">{vaultScenarios[last.scenario]}</span></div>
           <dl className="receipt">
             <dt>Prediction proceeds</dt><dd>{usd(last.predictionProceeds)}</dd>
-            <dt>Lending principal returned</dt><dd>{usd(last.lendingPrincipal)}</dd>
-            <dt>Lending interest</dt><dd>{usd(last.interest)}</dd>
+            <dt>Unallocated USDC released</dt><dd>{usd(last.lendingPrincipal)}</dd>
+            {last.interest > 0 && <><dt>Legacy simulated interest</dt><dd>{usd(last.interest)}</dd></>}
             <dt>Returned to vault</dt><dd>{usd(last.total)}</dd>
             <dt>Cycle P&L</dt><dd>{usd(last.pnl)}</dd>
           </dl>

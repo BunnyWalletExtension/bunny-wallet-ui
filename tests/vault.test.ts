@@ -8,7 +8,7 @@ function funded(amount = 100_000) {
   return paperTransfer(emptyLedger(), "deposit", amount, "deposit");
 }
 
-test("each objective gives a distinct tranche mix and sends the remainder to lending", () => {
+test("each objective gives a distinct tranche mix and holds the unallocated demo USDC", () => {
   const objectives = Object.keys(vaultProfiles) as VaultProfile[];
   const quotes = objectives.map((objective) => quoteVault(funded(), objective, "medium"));
   assert.deepEqual(quotes.map((quote) => quote.lines.map(({ tier, amount }) => [tier, amount])), [
@@ -20,14 +20,14 @@ test("each objective gives a distinct tranche mix and sends the remainder to len
     assert.equal(quote.lines.reduce((total, line) => total + line.amount, 0), quote.prediction);
     assert.equal(quote.lending + quote.prediction, quote.budget);
     assert.equal(quote.basketId, "technology-calendar");
-    assert.ok(quote.interest > 0);
+    assert.equal(quote.interest, 0);
   }
 });
 
 test("horizon, minimum funding and tier capacity constrain the quote", () => {
   const short = quoteVault(funded(), "speculation", "short");
   assert.equal(short.basketId, "macro-signals");
-  assert.ok(short.interest < quoteVault(funded(), "speculation", "long").interest);
+  assert.equal(quoteVault(funded(), "speculation", "long").basketId, "technology-calendar");
 
   const small = quoteVault(funded(2_500), "income", "medium");
   assert.equal(small.basketId, undefined);

@@ -1,7 +1,6 @@
 import { tierCapital, tiers, type Tier } from "./products.ts";
 import { MINIMUM, productValue, strategies, type Ledger } from "./strategies.ts";
 
-export const VAULT_APY = 0.05;
 export const vaultHorizons = {
   short: { title: "Short", days: 30 },
   medium: { title: "Medium", days: 60 },
@@ -97,7 +96,7 @@ export function quoteVault(ledger: Ledger, objective: VaultProfile, horizon: Vau
   const lending = budget - prediction;
   return {
     objective, horizon, budget, basketId: prediction ? basket.id : undefined, lines, prediction, lending,
-    interest: Math.floor(lending * ((1 + VAULT_APY) ** (days / 365) - 1)),
+    interest: 0,
     predictionProceeds: { worst: proceeds(0), mixed: proceeds(1), best: proceeds(2) },
   };
 }

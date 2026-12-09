@@ -8,6 +8,7 @@ import { MarketDialog, StrategyDialog } from "./dialogs";
 import { PortfolioBuilder } from "./portfolio-builder";
 import { ModelLab } from "./model-lab";
 import { ManagedVault } from "./managed-vault";
+import { LiveLending } from "./live-lending";
 import { applyPlan } from "../lib/composer";
 import {
   activeRound, allocate, availableForProduct, cohortKey, emptyLedger, groupProducts,
@@ -37,6 +38,8 @@ export function Website() {
   const [markets, setMarkets] = useState(false);
   const [builder, setBuilder] = useState(false);
   const [lab, setLab] = useState(false);
+  const [walletPicker, setWalletPicker] = useState(false);
+  const [walletAddress, setWalletAddress] = useState("");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
 
@@ -77,7 +80,11 @@ export function Website() {
           <button type="button" onClick={() => setLab(true)}>Model Lab</button>
           <a href="#portfolio">Portfolio</a>
         </nav>
-        <a href="#vault" className="button header-action">Paper wallet <Wallet size={16} /></a>
+        {walletAddress ? <a href="#lending" className="button header-action">
+          {walletAddress.slice(0, 4)}…{walletAddress.slice(-4)} <Wallet size={16} />
+        </a> : <button type="button" className="button header-action" onClick={() => setWalletPicker(true)}>
+          Connect wallet <Wallet size={16} />
+        </button>}
       </header>
 
       <main>
@@ -85,7 +92,7 @@ export function Website() {
           <div className="hero-content">
             <div className="hero-label"><CircleDot size={14} /> PREDICTION MARKETS</div>
             <h1 id="hero-title">Managed<br />prediction<br />portfolios.</h1>
-            <p>Set a risk profile for your vault. Allocate to curated prediction markets and put unused USDC into modeled lending.</p>
+            <p>Preview managed prediction strategies and compare live USDC lending on Solana.</p>
             <a href="#vault" className="button hero-action">Open managed vault <ArrowDown size={17} /></a>
           </div>
           <a href="#vault" className="hero-card" aria-label="Open the managed vault">
@@ -96,12 +103,13 @@ export function Website() {
         </section>
 
         <section className="market-band" aria-label="Product details">
-          <div><span className="band-indicator" /> <strong>Paper investing</strong></div>
+          <a href="#lending"><span className="band-indicator" /> <strong>Live USDC lending</strong></a>
           <div><strong>2</strong> strategies</div>
           <div><strong>3</strong> risk tiers per strategy</div>
           <button type="button" onClick={() => setMarkets(true)}>Kalshi market feed <ArrowUpRight size={15} /></button>
         </section>
 
+        <LiveLending choosing={walletPicker} choose={setWalletPicker} onAddress={setWalletAddress} />
         <ManagedVault ledger={ledger} loaded={loaded} save={save} />
 
         <section className="content-section strategy-section" id="strategies" aria-labelledby="strategy-title">

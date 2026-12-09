@@ -274,3 +274,23 @@ section[id] { scroll-margin-top: 22px; }
 @media (max-width: 350px) {
   .vault-profiles { grid-template-columns: 1fr; }
 }
+
+.live-lending { border-bottom: 1px solid var(--rule); }
+.lending-source { display: inline-grid; place-items: center; min-width: 44px; min-height: 44px; color: var(--blue); }
+.lending-rate { display: flex; align-items: baseline; flex-wrap: wrap; gap: 7px; }
+.lending-rate strong { color: #183966; font-size: 28px; letter-spacing: -.04em; }
+.lending-rate span { color: var(--muted); font-size: 13px; }
+.lending-higher { justify-self: start; padding: 4px 8px; border-radius: 5px; background: #e1efe9; color: #235e49; }
+.lending-wallet { margin-top: 14px; }
+.lending-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; align-items: end; gap: 10px; }
+.lending-actions, .lending-receipt { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.lending-receipt a { display: inline-flex; align-items: center; gap: 4px; color: var(--blue); }
+.lending-wallet-list { display: grid; gap: 8px; }
+.lending-wallet-list .button { justify-content: space-between; }
+.managed-vault .section-heading a { text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 760px) {
+  .lending-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 440px) {
+  .lending-form { grid-template-columns: minmax(0, 1fr); }
+}
