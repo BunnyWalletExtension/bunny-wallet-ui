@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import { MarketDialog, StrategyDialog } from "./dialogs";
 import { PortfolioBuilder } from "./portfolio-builder";
+import { ModelLab } from "./model-lab";
 import { applyPlan } from "../lib/composer";
 import {
   activeRound, allocate, availableForProduct, cohortKey, emptyLedger, groupProducts,
@@ -34,6 +35,7 @@ export function Website() {
   const [selection, setSelection] = useState<{ strategy: Strategy; round: number }>();
   const [markets, setMarkets] = useState(false);
   const [builder, setBuilder] = useState(false);
+  const [lab, setLab] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
 
@@ -70,6 +72,7 @@ export function Website() {
         <nav className="main-nav" aria-label="Main navigation">
           <a href="#strategies">Strategies</a>
           <button type="button" onClick={() => setMarkets(true)}>Markets</button>
+          <button type="button" onClick={() => setLab(true)}>Model Lab</button>
           <a href="#portfolio">Portfolio</a>
         </nav>
         <a href="#portfolio" className="button header-action">Paper wallet <Wallet size={16} /></a>
@@ -171,6 +174,7 @@ export function Website() {
           requestAnimationFrame(() => document.getElementById("portfolio")?.scrollIntoView());
         }} />}
       {markets && <MarketDialog close={() => setMarkets(false)} />}
+      {lab && <ModelLab close={() => setLab(false)} />}
       {builder && <PortfolioBuilder ledger={ledger} close={() => setBuilder(false)} confirm={async (plan, id) => {
         await save((current) => applyPlan(current, plan, id, Date.now()));
         setBuilder(false);

@@ -220,3 +220,12 @@ section[id] { scroll-margin-top: 22px; }
 .market-review { display: grid; flex-shrink: 0; gap: 5px; justify-items: end; }
 .review-toggle { min-width: 70px; min-height: 44px; border: 1px solid #c8d3e2; background: #eff3f9; border-radius: 8px; color: #203b61; font-size: 12px; font-weight: 650; }
 .review-toggle[aria-pressed=true] { color: #164789; border-color: #335cab; background: #e4edfa; }
+
+.field textarea {
+  width: 100%; min-height: 84px; padding: 8px 10px; border: 1px solid #b9c7da;
+  border-radius: 7px; background: #fff; color: var(--ink); resize: vertical;
+  font: 12px/1.45 ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+@media (max-width: 470px) {
+  .main-nav { gap: clamp(10px, 4vw, 18px); }
+}
