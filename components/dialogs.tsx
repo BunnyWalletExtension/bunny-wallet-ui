@@ -3,9 +3,11 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Check, RefreshCw, X } from "lucide-react";
 import {
-  budgetCents, MINIMUM, scenarioValue, simulateAllocation, usd,
+  budgetCents, MINIMUM, simulateAllocation, usd,
   type Strategy,
 } from "../lib/strategies";
+import { products, type Product } from "../lib/products";
+import { NoteTerms, ProductPicker, RiskScenarios } from "./risk-products";
 
 export function Modal({ title, close, children }: {
   title: string; close: () => void; children: React.ReactNode;
@@ -34,39 +36,48 @@ export function Modal({ title, close, children }: {
   );
 }
 
-export function StrategyDialog({ strategy, balance, settled, close, confirm }: {
-  strategy: Strategy; balance: number; settled: boolean;
-  close: () => void; confirm: (strategy: Strategy, amount: number, id: string) => Promise<void>;
+export function StrategyDialog({ strategy, round, available, settled, close, confirm }: {
+  strategy: Strategy; round: number; available: (product: Product) => number; settled: boolean;
+  close: () => void; confirm: (strategy: Strategy, product: Product, amount: number, id: string) => Promise<void>;
 }) {
   const [amount, setAmount] = useState("100");
+  const [product, setProduct] = useState<Product>("basket");
+  const balance = available(product);
   const [review, setReview] = useState<{ amount: number; id: string }>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const submitting = useRef(false);
-  const preview = review ? simulateAllocation(strategy, review.amount) : null;
+  const preview = review && product === "basket" ? simulateAllocation(strategy, review.amount) : null;
+  const example = Math.min(100_000, budgetCents(amount)) || 10_000;
   return (
     <Modal title={strategy.name} close={close}>
       <p className="modal-intro">{strategy.thesis}</p>
-      <div className="modal-meta"><span>{strategy.category}</span><span>{strategy.horizon}</span><span>Simulated cohort</span></div>
-      <div className="allocation-list">
-        {strategy.legs.map((leg, index) => (
-          <div className="allocation-line" key={leg.question}>
-            <div><span className="label">{leg.group}</span><strong>{leg.question}</strong></div>
-            <div className="allocation-numbers"><span className={`side ${leg.side.toLowerCase()}`}>{leg.side}</span>
-              <strong>{preview ? preview.fills[index].contracts : `${leg.weight}%`}</strong></div>
-          </div>
-        ))}
-      </div>
+      <div className="modal-meta"><span>{strategy.category}</span><span>{strategy.horizon}</span><span>Paper cohort {round}</span></div>
+      <details className="underlying">
+        <summary>Underlying positions · {strategy.legs.length}</summary>
+        <div className="allocation-list">
+          {strategy.legs.map((leg) => (
+            <div className="allocation-line" key={leg.question}>
+              <div><span className="label">{leg.group}</span><strong>{leg.question}</strong></div>
+              <div className="allocation-numbers"><span className={`side ${leg.side.toLowerCase()}`}>{leg.side}</span>
+                <strong>{leg.weight}%</strong></div>
+            </div>
+          ))}
+        </div>
+      </details>
+      {!review && <ProductPicker product={product} change={(next) => { setProduct(next); setError(""); }} />}
+      <RiskScenarios strategy={strategy} product={product} amount={review?.amount ?? example} />
       {settled ? <p className="muted">This cohort has settled. Its payout is recorded in Portfolio.</p> :
-        review && preview ? (
+        review ? (
           <div className="form-panel">
             <h3>Review allocation</h3>
             <dl className="receipt">
+              <dt>Product</dt><dd>{products[product].title}</dd>
               <dt>Paper funds allocated</dt><dd>{usd(review.amount)}</dd>
-              <dt>Deployed at model prices</dt><dd>{usd(preview.cost)}</dd>
-              <dt>Cash held in the strategy</dt><dd>{usd(preview.cash)}</dd>
-              <dt>Value if every position loses</dt><dd>{usd(scenarioValue(strategy, review.amount, 0))}</dd>
+              {preview && <><dt>Deployed at model prices</dt><dd>{usd(preview.cost)}</dd>
+                <dt>Cash held in the strategy</dt><dd>{usd(preview.cash)}</dd></>}
             </dl>
+            {product === "earn-note" && <NoteTerms amount={review.amount} strategy={strategy} />}
             <p className="muted">Contract prices and all cash movements are simulated.</p>
             {error && <p role="alert" className="error">{error}</p>}
             <div className="form-actions">
@@ -76,7 +87,7 @@ export function StrategyDialog({ strategy, balance, settled, close, confirm }: {
                 submitting.current = true;
                 setBusy(true);
                 setError("");
-                try { await confirm(strategy, review.amount, review.id); }
+                try { await confirm(strategy, product, review.amount, review.id); }
                 catch (problem) { setError(problem instanceof Error ? problem.message : "Could not save the allocation."); }
                 finally { setBusy(false); submitting.current = false; }
               }}>{busy ? "Saving…" : "Confirm paper allocation"} <Check size={16} /></button>
@@ -100,6 +111,11 @@ export function StrategyDialog({ strategy, balance, settled, close, confirm }: {
                 setError("");
               }} required />
             </label>
+            {product === "earn-note" && <>
+              <NoteTerms amount={example} strategy={strategy} />
+              <p className="muted">The model assumes this interest accrues before the prediction positions are opened and the principal is returned in full.</p>
+            </>}
+            {balance < MINIMUM && <p className="muted">Available capacity is below the {usd(MINIMUM)} minimum.</p>}
             {error && <p role="alert" className="error">{error}</p>}
             <button className="button dark" disabled={balance < MINIMUM || !amount.trim()}>
               Review allocation <ArrowRight size={16} />

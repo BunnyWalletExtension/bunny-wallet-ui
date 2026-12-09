@@ -13,6 +13,8 @@ npm run dev
 
 Mở [localhost:3000](http://localhost:3000). Bản hiện tại có hai chiến lược mẫu, màn xem và xác nhận phân bổ vốn, Portfolio lưu trong trình duyệt, cùng luồng tất toán mô phỏng. Mục **Markets** đọc dữ liệu công khai từ Kalshi qua API của website. Danh mục mẫu dùng giá và kết quả mô phỏng. Chạy `npm test` để kiểm tra sổ cái và `npm run build` để tạo bản production.
 
+Trong mỗi chiến lược, **Basket** tham gia trực tiếp theo vị thế mẫu, **Risk tranches** chia một pool mô phỏng 5.000 USD theo tỷ lệ Senior 60%, Mezzanine 25%, Junior 15%, còn **Earn Note** dùng phần lãi mô hình để mua hợp đồng. Giả định Earn Note tích lũy lãi 30 ngày ở APY 5% trước giai đoạn dự đoán. Khi tất toán, pool hoàn vốn theo thứ tự Senior, Mezzanine, Junior, rồi chia lợi nhuận còn lại theo mức trần 3% cho Senior và 8% cho Mezzanine trước khi Junior nhận phần dư. Đây là tham số minh họa của demo. Portfolio đối chiếu tiền nhận theo từng sản phẩm và có thể mở kỳ mới sau khi tất toán, vẫn giữ lịch sử từng kỳ.
+
 ## 1. Mô hình sản phẩm
 
 | Vai trò | Làm được gì |

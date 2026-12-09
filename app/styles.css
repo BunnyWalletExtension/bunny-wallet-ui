@@ -165,3 +165,40 @@ section[id] { scroll-margin-top: 22px; }
   html { scroll-behavior: auto; }
   *, *::before, *::after { transition: none !important; }
 }
+
+.underlying { margin: 15px 0; padding-top: 10px; border-top: 1px solid var(--rule); }
+.underlying > summary { min-height: 36px; display: list-item; padding-block: 7px; cursor: pointer; color: var(--blue); font-size: 13px; font-weight: 650; }
+.underlying .allocation-list { margin: 4px 0 0; }
+.product-panel, .risk-results { display: grid; gap: 9px; margin: 0 0 14px; }
+.product-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.product-heading h3 { font-size: 17px; letter-spacing: -.045em; }
+.product-heading > span { color: var(--muted); font-size: 12px; }
+.product-families { margin: 0; }
+.product-description { font-size: 14px; color: #263c5e; }
+.tier-picker { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+.tier-picker button { display: grid; gap: 4px; padding: 10px 9px; border-radius: 8px; border: 1px solid #c7d1de; background: #f5f7fa; color: var(--ink); text-align: left; }
+.tier-picker button[aria-pressed=true] { border-color: #335cab; background: #e4edfa; }
+.tier-picker button strong { font-size: 14px; letter-spacing: -.035em; }
+.tier-picker button small, .tier-picker button > span:last-child { font-size: 11px; line-height: 1.3; }
+.tier-picker button small { color: var(--muted); }
+.tier-picker button > span:last-child { font-weight: 650; }
+.tier-dot { height: 8px; width: 8px; border-radius: 50%; background: #3970c1; }
+.tier-dot.mezzanine { background: #645593; }
+.tier-dot.junior { background: #a25337; }
+.risk-table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; line-height: 1.3; }
+.risk-table th, .risk-table td { padding: 7px 6px; text-align: right; border-bottom: 1px solid var(--rule); }
+.risk-table th:first-child { text-align: left; padding-left: 0; }
+.risk-table tbody th { font-weight: 500; }
+.risk-table thead th { color: #394e69; font-size: 11px; white-space: nowrap; }
+.risk-table [data-selected=true] { background: #e6eefb; color: #1f488b; font-weight: 650; }
+.portfolio-products { margin-top: 12px; }
+.portfolio-products .loss { color: #953f36; }
+.note-terms { padding-block: 6px; border-top: 1px solid #cbd7e8; }
+
+@media (max-width: 430px) {
+  .risk-table { font-size: 11px; }
+  .risk-table th, .risk-table td { padding-inline: 4px; }
+  .risk-table thead th { font-size: 10px; }
+  .tier-picker button { padding-inline: 7px; }
+  .tier-picker button strong { font-size: 13px; }
+}

@@ -6,9 +6,11 @@ import {
 } from "lucide-react";
 import { MarketDialog, StrategyDialog } from "./dialogs";
 import {
-  allocate, emptyLedger, markValue, scenarioValue, settle, strategies, usd,
+  activeRound, allocate, availableForProduct, cohortKey, emptyLedger, groupProducts,
+  positionValue, settle, startNextRound, strategies, usd,
   type Ledger, type Strategy,
 } from "../lib/strategies";
+import { products } from "../lib/products";
 
 const storageKey = "bunnywallet.managed-web.v1";
 const categories = ["All strategies", "Macro", "Technology"] as const;
@@ -27,7 +29,7 @@ export function Website() {
   const [ledger, setLedger] = useState<Ledger>(emptyLedger);
   const [loaded, setLoaded] = useState(false);
   const [category, setCategory] = useState<Category>("All strategies");
-  const [strategy, setStrategy] = useState<Strategy>();
+  const [selection, setSelection] = useState<{ strategy: Strategy; round: number }>();
   const [markets, setMarkets] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -88,14 +90,14 @@ export function Website() {
         <section className="market-band" aria-label="Product details">
           <div><span className="band-indicator" /> <strong>Paper investing</strong></div>
           <div><strong>2</strong> strategies</div>
-          <div><strong>3</strong> positions per basket</div>
+          <div><strong>3</strong> risk tiers per strategy</div>
           <button type="button" onClick={() => setMarkets(true)}>Kalshi market feed <ArrowUpRight size={15} /></button>
         </section>
 
         <section className="content-section strategy-section" id="strategies" aria-labelledby="strategy-title">
           <div className="section-heading">
             <div><p className="section-label"><span /> INVEST</p><h2 id="strategy-title">Explore strategies</h2></div>
-            <p>Each basket has predefined positions, weights and a model horizon. Review its composition before allocating paper funds.</p>
+            <p>Choose a direct basket, a risk tranche or an Earn Note. Compare payouts across scenarios before allocating paper funds.</p>
           </div>
           <div className="filter-row" role="group" aria-label="Filter strategies">
             {categories.map((item) => <button key={item} type="button" aria-pressed={category === item}
@@ -103,7 +105,7 @@ export function Website() {
           </div>
           <div className="strategy-list">
             {showing.map((item) => (
-              <button className="strategy-row" type="button" key={item.id} onClick={() => setStrategy(item)}>
+              <button className="strategy-row" type="button" key={item.id} onClick={() => setSelection({ strategy: item, round: activeRound(ledger, item.id) })}>
                 <span className={`strategy-icon ${item.category.toLowerCase()}`}>
                   {item.category === "Macro" ? <ChartNoAxesCombined size={26} strokeWidth={1.55} /> : <Orbit size={27} strokeWidth={1.55} />}
                 </span>
@@ -121,14 +123,23 @@ export function Website() {
               <div><p className="section-label"><span /> TRACK</p><h2 id="portfolio-title">Your portfolio</h2></div>
               <p>Review your model positions and the cash received when a demo cohort settles.</p>
             </div>
-            <Portfolio ledger={ledger} loaded={loaded} notice={notice} error={error} onSettle={async (item, scenario) => {
+            <Portfolio ledger={ledger} loaded={loaded} notice={notice} error={error} onSettle={async (item, scenario, round) => {
               setError("");
               setNotice("");
               try {
-                await save((current) => settle(current, item, scenario));
+                await save((current) => settle(current, item, scenario, round));
                 setNotice(`${item.name} settled. Paper proceeds were returned to your balance.`);
               } catch (problem) {
                 setError(problem instanceof Error ? problem.message : "Could not settle the cohort.");
+              }
+            }} onReopen={async (item, round) => {
+              setError("");
+              try {
+                await save((current) => startNextRound(current, item.id, round));
+                setNotice(`Cohort ${round + 1} opened for ${item.name}.`);
+                setSelection({ strategy: item, round: round + 1 });
+              } catch (problem) {
+                setError(problem instanceof Error ? problem.message : "Could not open a new cohort.");
               }
             }} />
           </div>
@@ -141,13 +152,14 @@ export function Website() {
         <a href="#top">Back to top <ArrowUpRight size={15} /></a>
       </footer>
 
-      {strategy && <StrategyDialog strategy={strategy} balance={loaded ? ledger.cash : 0}
-        settled={ledger.outcomes[strategy.id] !== undefined} close={() => setStrategy(undefined)}
-        confirm={async (selected, amount, id) => {
-          await save((current) => allocate(current, { strategyId: selected.id, reserved: amount, id, createdAt: Date.now() }));
-          setStrategy(undefined);
+      {selection && <StrategyDialog strategy={selection.strategy} round={selection.round}
+        available={(product) => loaded ? availableForProduct(ledger, selection.strategy.id, product) : 0}
+        settled={ledger.outcomes[cohortKey(selection.strategy.id, selection.round)] !== undefined} close={() => setSelection(undefined)}
+        confirm={async (selected, product, amount, id) => {
+          await save((current) => allocate(current, { strategyId: selected.id, round: selection.round, product, reserved: amount, id, createdAt: Date.now() }));
+          setSelection(undefined);
           setError("");
-          setNotice(`${usd(amount)} allocated to ${selected.name}.`);
+          setNotice(`${usd(amount)} allocated to ${selected.name} · ${products[product].title}.`);
           requestAnimationFrame(() => document.getElementById("portfolio")?.scrollIntoView());
         }} />}
       {markets && <MarketDialog close={() => setMarkets(false)} />}
@@ -155,20 +167,25 @@ export function Website() {
   );
 }
 
-function Portfolio({ ledger, loaded, notice, error, onSettle }: {
+function Portfolio({ ledger, loaded, notice, error, onSettle, onReopen }: {
   ledger: Ledger; loaded: boolean; notice: string; error: string;
-  onSettle: (strategy: Strategy, scenario: number) => Promise<void>;
+  onSettle: (strategy: Strategy, scenario: number, round: number) => Promise<void>;
+  onReopen: (strategy: Strategy, round: number) => Promise<void>;
 }) {
   const [scenarios, setScenarios] = useState<Record<string, number>>({});
   const [working, setWorking] = useState<string>();
   const positions = strategies.flatMap((item) => {
     const entries = ledger.allocations.filter(({ strategyId }) => strategyId === item.id);
-    if (!entries.length) return [];
-    const model = ledger.outcomes[item.id];
-    const capital = entries.reduce((sum, entry) => sum + entry.reserved, 0);
-    const value = entries.reduce((sum, entry) =>
-      sum + (model === undefined ? markValue(item, entry.reserved) : scenarioValue(item, entry.reserved, model)), 0);
-    return [{ item, model, capital, value }];
+    const rounds = Array.from(new Set(entries.map(({ round }) => round ?? 1))).sort((a, b) => b - a);
+    return rounds.map((round) => {
+      const key = cohortKey(item.id, round);
+      const model = ledger.outcomes[key];
+      const groups = groupProducts(entries.filter((entry) => (entry.round ?? 1) === round));
+      const holdings = groups.map((position) => ({ ...position, value: positionValue(item, position, model) }));
+      const capital = holdings.reduce((sum, holding) => sum + holding.amount, 0);
+      const value = holdings.reduce((sum, holding) => sum + holding.value, 0);
+      return { item, key, round, model, capital, value, holdings };
+    });
   });
   const open = positions.filter(({ model }) => model === undefined);
   const received = positions.filter(({ model }) => model !== undefined).reduce((sum, position) => sum + position.value, 0);
@@ -187,8 +204,8 @@ function Portfolio({ ledger, loaded, notice, error, onSettle }: {
         <div><strong>No allocations yet</strong><p>Choose a strategy to see your first position here.</p></div>
         <a href="#strategies" className="button outline">Browse strategies <ArrowRight size={16} /></a>
       </div>}
-      {positions.map(({ item, model, capital, value }) => <article className="position" key={item.id}>
-        <div className="position-heading"><h3>{item.name}</h3><span className="label">
+      {positions.map(({ item, key, round, model, capital, value, holdings }) => <article className="position" key={key}>
+        <div className="position-heading"><div><h3>{item.name}</h3><span className="label">Cohort {round}</span></div><span className="label">
           {model === undefined ? "OPEN · MODEL MARK" : `SETTLED · ${item.scenarios[model].title.toUpperCase()}`}
         </span></div>
         <dl className="receipt">
@@ -196,19 +213,34 @@ function Portfolio({ ledger, loaded, notice, error, onSettle }: {
           <dt>{model === undefined ? "Model exit estimate" : "Paper payout"}</dt><dd>{usd(value)}</dd>
           <dt>{model === undefined ? "Estimated P&L" : "Realized P&L"}</dt><dd>{usd(value - capital)}</dd>
         </dl>
+        <table className="risk-table portfolio-products">
+          <thead><tr><th scope="col">Product</th><th scope="col">Allocated</th>
+            <th scope="col">{model === undefined ? "Model value" : "Received"}</th><th scope="col">P&L</th></tr></thead>
+          <tbody>{holdings.map(({ product, amount, value: productValue }) => <tr key={product}>
+            <th scope="row">{products[product].title}</th><td>{usd(amount)}</td><td>{usd(productValue)}</td>
+            <td className={productValue < amount ? "loss" : ""}>{usd(productValue - amount)}</td>
+          </tr>)}</tbody>
+        </table>
         {model === undefined && <div className="settlement-controls">
           <label className="field">Demo settlement scenario
-            <select value={scenarios[item.id] ?? 1}
-              onChange={(event) => setScenarios({ ...scenarios, [item.id]: Number(event.target.value) })}>
+            <select value={scenarios[key] ?? 1}
+              onChange={(event) => setScenarios({ ...scenarios, [key]: Number(event.target.value) })}>
               {item.scenarios.map(({ title }, index) => <option key={title} value={index}>{title}</option>)}
             </select>
           </label>
           <button className="button outline" disabled={Boolean(working)} type="button" onClick={async () => {
-            setWorking(item.id);
-            try { await onSettle(item, scenarios[item.id] ?? 1); }
+            setWorking(key);
+            try { await onSettle(item, scenarios[key] ?? 1, round); }
             finally { setWorking(undefined); }
           }}>Settle demo cohort <ArrowRight size={15} /></button>
         </div>}
+        {model !== undefined && round === activeRound(ledger, item.id) &&
+          <div className="settlement-controls"><button className="button outline" disabled={Boolean(working)} type="button"
+            onClick={async () => {
+              setWorking(key);
+              try { await onReopen(item, round); }
+              finally { setWorking(undefined); }
+            }}>Open next paper cohort <ArrowRight size={15} /></button></div>}
       </article>)}
     </>
   );
