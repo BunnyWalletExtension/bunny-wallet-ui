@@ -1,3 +1,4 @@
+import type { Vault } from "./vault.ts";
 import { isTier, modeledInterest, POOL_CAPITAL, tierCapital, tierProceeds, type Product } from "./products.ts";
 
 export type Side = "YES" | "NO";
@@ -101,6 +102,7 @@ export type Allocation = {
 export type Ledger = {
   version: 1;
   cash: number;
+  vault?: Vault;
   allocations: Allocation[];
   outcomes: Partial<Record<string, number>>;
   rounds?: Partial<Record<string, number>>;

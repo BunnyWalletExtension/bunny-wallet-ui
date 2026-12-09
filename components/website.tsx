@@ -7,6 +7,7 @@ import {
 import { MarketDialog, StrategyDialog } from "./dialogs";
 import { PortfolioBuilder } from "./portfolio-builder";
 import { ModelLab } from "./model-lab";
+import { ManagedVault } from "./managed-vault";
 import { applyPlan } from "../lib/composer";
 import {
   activeRound, allocate, availableForProduct, cohortKey, emptyLedger, groupProducts,
@@ -70,12 +71,13 @@ export function Website() {
           <span className="brand-mark"><Rabbit size={25} strokeWidth={1.8} /></span>BunnyWallet
         </a>
         <nav className="main-nav" aria-label="Main navigation">
+          <a href="#vault">Vault</a>
           <a href="#strategies">Strategies</a>
           <button type="button" onClick={() => setMarkets(true)}>Markets</button>
           <button type="button" onClick={() => setLab(true)}>Model Lab</button>
           <a href="#portfolio">Portfolio</a>
         </nav>
-        <a href="#portfolio" className="button header-action">Paper wallet <Wallet size={16} /></a>
+        <a href="#vault" className="button header-action">Paper wallet <Wallet size={16} /></a>
       </header>
 
       <main>
@@ -83,12 +85,12 @@ export function Website() {
           <div className="hero-content">
             <div className="hero-label"><CircleDot size={14} /> PREDICTION MARKETS</div>
             <h1 id="hero-title">Managed<br />prediction<br />portfolios.</h1>
-            <p>Explore curated positions across real-world events and track a simulated allocation in one place.</p>
-            <a href="#strategies" className="button hero-action">Explore strategies <ArrowDown size={17} /></a>
+            <p>Set a risk profile for your vault. Allocate to curated prediction markets and put unused USDC into modeled lending.</p>
+            <a href="#vault" className="button hero-action">Open managed vault <ArrowDown size={17} /></a>
           </div>
-          <a href="#portfolio" className="hero-card" aria-label="Open the paper portfolio">
+          <a href="#vault" className="hero-card" aria-label="Open the managed vault">
             <span className="hero-card-icon"><Layers3 size={20} strokeWidth={1.6} /></span>
-            <span><strong>Paper portfolio</strong><small>{loaded ? `${usd(ledger.cash)} available` : "$1,000 virtual starting balance"}</small></span>
+            <span><strong>Managed vault</strong><small>{loaded ? `${usd(ledger.cash)} available` : "$1,000 virtual starting balance"}</small></span>
             <ArrowUpRight size={19} className="hero-card-arrow" />
           </a>
         </section>
@@ -99,6 +101,8 @@ export function Website() {
           <div><strong>3</strong> risk tiers per strategy</div>
           <button type="button" onClick={() => setMarkets(true)}>Kalshi market feed <ArrowUpRight size={15} /></button>
         </section>
+
+        <ManagedVault ledger={ledger} loaded={loaded} save={save} />
 
         <section className="content-section strategy-section" id="strategies" aria-labelledby="strategy-title">
           <div className="section-heading">
@@ -131,7 +135,7 @@ export function Website() {
         <section className="portfolio-shell" id="portfolio" aria-labelledby="portfolio-title">
           <div className="content-section portfolio-section">
             <div className="section-heading">
-              <div><p className="section-label"><span /> TRACK</p><h2 id="portfolio-title">Your portfolio</h2></div>
+              <div><p className="section-label"><span /> TRACK</p><h2 id="portfolio-title">Direct positions</h2></div>
               <p>Review your model positions and the cash received when a demo cohort settles.</p>
             </div>
             <Portfolio ledger={ledger} loaded={loaded} notice={notice} error={error} onSettle={async (item, scenario, round) => {

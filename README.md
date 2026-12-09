@@ -85,6 +85,20 @@ Ví dụ mô phỏng, một kỳ nhận 1.000 USDC và nhà đầu tư góp 100 
 - Chuyển bộ đọc Kalshi và phép tính theo độ sâu có ca kiểm thử. Dựng luồng kiểm tra độc lập **đọc market → báo giá → tạo lệnh mô phỏng → ghi fill**.
 - Chốt trạng thái kỳ và ma trận phân quyền vận hành. Chạy thử một kỳ có hai nhà đầu tư để phát hiện lỗi chia tiền trước khi mở rộng giao diện.
 
+### Managed vault mô phỏng
+
+Nạp USDC mô phỏng vào **Paper wallet**, chuyển số vốn muốn đầu tư vào vault, rồi chọn mục tiêu và kỳ hạn. Mục tiêu ánh xạ sang điểm chấp nhận rủi ro nội bộ. Kỳ hạn Short, Medium và Long tương ứng 30, 60 và 90 ngày mô phỏng. Vault chọn rổ mẫu có kỳ phân giải dài nhất vẫn nằm trong kỳ hạn, sau đó kiểm tra hạn mức tầng trước khi báo phương án.
+
+| Mục tiêu | Điểm chấp nhận rủi ro | Trần vốn vào rổ dự đoán | Tỷ trọng Senior / Mezzanine / Junior trong rổ |
+| --- | ---: | ---: | --- |
+| Income | 15/100 | 10% | 100% / 0% / 0% |
+| Balanced | 50/100 | 25% | 60% / 40% / 0% |
+| Speculation | 85/100 | 50% | 15% / 30% / 55% |
+
+Màn xem trước hiển thị số USDC vào từng tầng, vốn còn lại sang lending và mức lỗ khi tất cả vị thế mẫu cùng thua. Điểm chấp nhận rủi ro mô tả lựa chọn của người dùng. Tỷ trọng và trần vốn là tham số của demo BunnyWallet. Lending dùng APY giả định 5% trong kỳ. Mức phân bổ tối thiểu vào rổ là 25 USDC. Khi không đủ ngưỡng, toàn bộ số dư của kỳ vào lending mô phỏng.
+
+Sau khi xác nhận, vốn đã phân bổ được giữ trong kỳ. Vốn nạp thêm vẫn có thể rút hoặc dùng vào kỳ sau. Tất toán ghi riêng tiền thu từ rổ, gốc lending và lãi. Người dùng có thể rút số dư thanh khoản về ví mô phỏng. Website lưu sổ cái trong trình duyệt.
+
 ### Phân tích rủi ro và gợi ý phân bổ
 
 Mở **Dependence review** trong chiến lược hoặc chọn 2–5 thị trường tại **Markets** để xem tín hiệu phụ thuộc giữa các cặp. Bộ phân tích dùng câu hỏi, nhóm sự kiện Kalshi và các yếu tố liên quan nếu đã được khai báo. Điểm số là quy tắc sàng lọc, chưa phải tương quan thống kê từ giá lịch sử.
