@@ -5,6 +5,8 @@ import {
   ArrowDown, ArrowRight, ArrowUpRight, ChartNoAxesCombined, CircleDot, Layers3, Orbit, Rabbit, Wallet,
 } from "lucide-react";
 import { MarketDialog, StrategyDialog } from "./dialogs";
+import { PortfolioBuilder } from "./portfolio-builder";
+import { applyPlan } from "../lib/composer";
 import {
   activeRound, allocate, availableForProduct, cohortKey, emptyLedger, groupProducts,
   positionValue, settle, startNextRound, strategies, usd,
@@ -31,6 +33,7 @@ export function Website() {
   const [category, setCategory] = useState<Category>("All strategies");
   const [selection, setSelection] = useState<{ strategy: Strategy; round: number }>();
   const [markets, setMarkets] = useState(false);
+  const [builder, setBuilder] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
 
@@ -99,9 +102,14 @@ export function Website() {
             <div><p className="section-label"><span /> INVEST</p><h2 id="strategy-title">Explore strategies</h2></div>
             <p>Choose a direct basket, a risk tranche or an Earn Note. Compare payouts across scenarios before allocating paper funds.</p>
           </div>
-          <div className="filter-row" role="group" aria-label="Filter strategies">
-            {categories.map((item) => <button key={item} type="button" aria-pressed={category === item}
-              onClick={() => setCategory(item)}>{item}</button>)}
+          <div className="strategy-controls">
+            <div className="filter-row" role="group" aria-label="Filter strategies">
+              {categories.map((item) => <button key={item} type="button" aria-pressed={category === item}
+                onClick={() => setCategory(item)}>{item}</button>)}
+            </div>
+            <button type="button" className="button outline" disabled={!loaded} onClick={() => setBuilder(true)}>
+              Build a portfolio <ArrowUpRight size={16} />
+            </button>
           </div>
           <div className="strategy-list">
             {showing.map((item) => (
@@ -163,6 +171,13 @@ export function Website() {
           requestAnimationFrame(() => document.getElementById("portfolio")?.scrollIntoView());
         }} />}
       {markets && <MarketDialog close={() => setMarkets(false)} />}
+      {builder && <PortfolioBuilder ledger={ledger} close={() => setBuilder(false)} confirm={async (plan, id) => {
+        await save((current) => applyPlan(current, plan, id, Date.now()));
+        setBuilder(false);
+        setError("");
+        setNotice(`${usd(plan.profile.budget - plan.cash)} allocated across ${plan.lines.length} strategies.`);
+        requestAnimationFrame(() => document.getElementById("portfolio")?.scrollIntoView());
+      }} />}
     </>
   );
 }

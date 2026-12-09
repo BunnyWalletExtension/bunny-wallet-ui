@@ -5,6 +5,7 @@ export type Side = "YES" | "NO";
 export type Leg = {
   question: string;
   group: string;
+  drivers?: string[];
   side: Side;
   weight: number;
   entryCents: number;
@@ -16,6 +17,7 @@ export type Strategy = {
   name: string;
   category: "Macro" | "Technology";
   horizon: string;
+  horizonDays: number;
   summary: string;
   thesis: string;
   legs: Leg[];
@@ -28,11 +30,12 @@ export const strategies: Strategy[] = [
     name: "Macro Signals",
     category: "Macro",
     horizon: "30-day model",
+    horizonDays: 30,
     summary: "A basket of US inflation, monetary policy and labour market outcomes.",
     thesis: "The manager spreads the allocation over three economic releases. Each position has a defined side and target weight before the cohort opens.",
     legs: [
-      { question: "Will US headline CPI stay below 3%?", group: "Inflation", side: "YES", weight: 40, entryCents: 58, bidCents: 55 },
-      { question: "Will the Fed cut at its next decision?", group: "Monetary policy", side: "YES", weight: 35, entryCents: 54, bidCents: 51 },
+      { question: "Will US headline CPI stay below 3%?", group: "Inflation", drivers: ["US interest rate outlook"], side: "YES", weight: 40, entryCents: 58, bidCents: 55 },
+      { question: "Will the Fed cut at its next decision?", group: "Monetary policy", drivers: ["US interest rate outlook"], side: "YES", weight: 35, entryCents: 54, bidCents: 51 },
       { question: "Will US unemployment rise above 5%?", group: "Labour market", side: "NO", weight: 25, entryCents: 65, bidCents: 63 },
     ],
     scenarios: [
@@ -47,12 +50,13 @@ export const strategies: Strategy[] = [
     name: "Technology Calendar",
     category: "Technology",
     horizon: "45-day model",
+    horizonDays: 45,
     summary: "An event basket spanning launches, chip exports and semiconductor revenue.",
     thesis: "The manager selects markets tied to separate announcements and limits the amount allocated to any one event group.",
     legs: [
       { question: "Will a commercial orbital flight take place this quarter?", group: "Launches", side: "YES", weight: 35, entryCents: 48, bidCents: 45 },
-      { question: "Will US chip export rules tighten this quarter?", group: "Trade policy", side: "NO", weight: 35, entryCents: 62, bidCents: 59 },
-      { question: "Will semiconductor sales grow year over year?", group: "Industry revenue", side: "YES", weight: 30, entryCents: 56, bidCents: 53 },
+      { question: "Will US chip export rules tighten this quarter?", group: "Trade policy", drivers: ["semiconductor demand"], side: "NO", weight: 35, entryCents: 62, bidCents: 59 },
+      { question: "Will semiconductor sales grow year over year?", group: "Industry revenue", drivers: ["semiconductor demand"], side: "YES", weight: 30, entryCents: 56, bidCents: 53 },
     ],
     scenarios: [
       { title: "Every leg loses", wins: [false, false, false] },

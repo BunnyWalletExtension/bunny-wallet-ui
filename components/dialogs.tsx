@@ -8,6 +8,7 @@ import {
 } from "../lib/strategies";
 import { products, type Product } from "../lib/products";
 import { NoteTerms, ProductPicker, RiskScenarios } from "./risk-products";
+import { DependenceReview } from "./dependence-review";
 
 export function Modal({ title, close, children }: {
   title: string; close: () => void; children: React.ReactNode;
@@ -65,6 +66,7 @@ export function StrategyDialog({ strategy, round, available, settled, close, con
           ))}
         </div>
       </details>
+      {!review && <DependenceReview legs={strategy.legs} />}
       {!review && <ProductPicker product={product} change={(next) => { setProduct(next); setError(""); }} />}
       <RiskScenarios strategy={strategy} product={product} amount={review?.amount ?? example} />
       {settled ? <p className="muted">This cohort has settled. Its payout is recorded in Portfolio.</p> :
@@ -126,11 +128,13 @@ export function StrategyDialog({ strategy, round, available, settled, close, con
   );
 }
 
-type Market = { ticker: string; title: string; yes: number | null; no: number | null; closeAt: string | null };
+type Market = { ticker: string; title: string; event: string | null; yes: number | null; no: number | null; closeAt: string | null };
 const price = (value: number | null) => value === null ? "—" : `${+(value * 100).toFixed(4)}¢`;
 
 export function MarketDialog({ close }: { close: () => void }) {
   const [markets, setMarkets] = useState<Market[]>();
+  const [selected, setSelected] = useState<Market[]>([]);
+  const [showReview, setShowReview] = useState(false);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [request, setRequest] = useState(0);
@@ -163,6 +167,17 @@ export function MarketDialog({ close }: { close: () => void }) {
           setMarkets(undefined); setError(""); setRequest((count) => count + 1);
         }}><RefreshCw size={17} /></button>
       </div>
+      <div className="market-review-controls">
+        <span className="muted">Choose 2–5 markets for dependence review.</span>
+        <button className="button outline" type="button" disabled={selected.length < 2}
+          onClick={() => setShowReview((value) => !value)}
+          aria-expanded={showReview}>{showReview ? "Hide review" : `Review selected (${selected.length})`}</button>
+      </div>
+      {showReview && selected.length >= 2 && <DependenceReview draft legs={selected.map((market, index) => ({
+        question: market.title,
+        group: market.event || market.ticker,
+        weight: Math.floor(100 / selected.length) + (index < (100 % selected.length) ? 1 : 0),
+      }))} />}
       {!markets && !error && <p role="status" className="muted">Loading markets…</p>}
       {error && <p role="alert" className="error">{error}</p>}
       {filtered?.length === 0 && <p className="muted">No markets match this filter.</p>}
@@ -171,7 +186,16 @@ export function MarketDialog({ close }: { close: () => void }) {
           <div><strong>{market.title}</strong><span className="label">
             {market.closeAt ? `Closes ${new Date(market.closeAt).toLocaleDateString()}` : market.ticker}
           </span></div>
-          <div className="market-prices"><span>YES {price(market.yes)}</span><span>NO {price(market.no)}</span></div>
+          <div className="market-review">
+            <div className="market-prices"><span>YES {price(market.yes)}</span><span>NO {price(market.no)}</span></div>
+            <button type="button" className="review-toggle"
+              aria-label={`Review ${market.title}`} aria-pressed={selected.some(({ ticker }) => ticker === market.ticker)}
+              disabled={selected.length >= 5 && !selected.some(({ ticker }) => ticker === market.ticker)}
+              onClick={() => setSelected((current) => current.some(({ ticker }) => ticker === market.ticker)
+                ? current.filter(({ ticker }) => ticker !== market.ticker) : [...current, market])}>
+              {selected.some(({ ticker }) => ticker === market.ticker) ? "Selected" : "Select"}
+            </button>
+          </div>
         </div>)}
       </div>
     </Modal>

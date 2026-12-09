@@ -84,3 +84,11 @@ Ví dụ mô phỏng, một kỳ nhận 1.000 USDC và nhà đầu tư góp 100 
 - Định nghĩa schema kỳ có phiên bản, điều kiện nhận vốn và kết thúc. Tạo hai fixture với ticker nguồn, mốc thời gian, tỷ trọng và kết quả dự kiến.
 - Chuyển bộ đọc Kalshi và phép tính theo độ sâu có ca kiểm thử. Dựng luồng kiểm tra độc lập **đọc market → báo giá → tạo lệnh mô phỏng → ghi fill**.
 - Chốt trạng thái kỳ và ma trận phân quyền vận hành. Chạy thử một kỳ có hai nhà đầu tư để phát hiện lỗi chia tiền trước khi mở rộng giao diện.
+
+### Phân tích rủi ro và gợi ý phân bổ
+
+Mở **Dependence review** trong chiến lược hoặc chọn 2–5 thị trường tại **Markets** để xem tín hiệu phụ thuộc giữa các cặp. Bộ phân tích dùng câu hỏi, nhóm sự kiện Kalshi và các yếu tố liên quan nếu đã được khai báo. Điểm số là quy tắc sàng lọc, chưa phải tương quan thống kê từ giá lịch sử.
+
+**Build a portfolio** tạo phương án phân bổ mô phỏng dựa trên ngân sách, mục tiêu, kỳ hạn tối đa và mức lỗ chấp nhận trong kịch bản các vị thế đồng thời thua. Trình gợi ý xét tối đa 60% ngân sách cho mỗi chiến lược, tính theo từng tầng và giữ lại tiền mặt khi cần. Xác nhận ghi toàn bộ phương án vào sổ cái mô phỏng trong một lần cập nhật.
+
+Để bật **Explain with Claude** trong môi trường thử nghiệm, khai báo `ANTHROPIC_API_KEY` và `ANTHROPIC_MODEL` chỉ trên máy chủ qua `.env.local`. Lời giải thích gửi tỷ trọng, mục tiêu, kỳ hạn và mức lỗ theo kịch bản. Sổ cái, địa chỉ ví, số dư và ngân sách tuyệt đối nằm ngoài dữ liệu gửi. Công cụ tính và xác nhận phương án hoạt động độc lập với Claude.

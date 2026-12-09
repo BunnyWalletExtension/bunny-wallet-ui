@@ -5,6 +5,7 @@ type KalshiRow = {
   no_ask_dollars?: string;
   close_time?: string;
   market_type?: string;
+  event_ticker?: string;
 };
 
 export async function GET() {
@@ -26,6 +27,7 @@ export async function GET() {
       return [{
         ticker: row.ticker,
         title: row.title,
+        event: typeof row.event_ticker === "string" ? row.event_ticker : null,
         yes: ask(row.yes_ask_dollars),
         no: ask(row.no_ask_dollars),
         closeAt,
