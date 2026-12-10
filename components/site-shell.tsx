@@ -18,13 +18,13 @@ export function SiteShell({ children }: { children: ReactNode }) {
         <span className="brand-mark"><Rabbit size={25} strokeWidth={1.8} aria-hidden="true" /></span>BunnyWallet
       </Link>
       <nav className="main-nav" aria-label="Main navigation">
-        <Link href="/" aria-current={page === "overview" ? "page" : undefined}>Overview</Link>
-        <Link href="/#vault">Vault</Link>
+        <Link href="/app" aria-current={page === "overview" ? "page" : undefined}>Overview</Link>
+        <Link href="/app#vault">Vault</Link>
         <button type="button" onClick={() => setMarkets(true)}>Markets</button>
         <Link href="/lending" aria-current={page === "lending" ? "page" : undefined}>Lending</Link>
-        <Link href="/#portfolio">Portfolio</Link>
+        <Link href="/app#portfolio">Portfolio</Link>
       </nav>
-      {address ? <Link href={page === "lending" ? "#lend-workspace" : "/#lending"} className="button header-action">
+      {address ? <Link href={page === "lending" ? "#lend-workspace" : "#lending"} className="button header-action">
         {address.slice(0, 4)}…{address.slice(-4)} <Wallet size={16} aria-hidden="true" />
       </Link> : <button type="button" className="button header-action" onClick={openWallet}>
         Connect wallet <Wallet size={16} aria-hidden="true" />

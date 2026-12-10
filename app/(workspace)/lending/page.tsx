@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { LendingPage } from "../../components/lending-page";
+import { LendingPage } from "../../../components/lending-page";
 import "./lending.css";
 
 export const metadata: Metadata = {
