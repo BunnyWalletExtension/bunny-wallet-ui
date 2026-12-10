@@ -1,34 +1,51 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowUpRight, RefreshCw, Wallet as WalletIcon } from "lucide-react";
+import { ArrowDownToLine, ArrowRight, ArrowUpRight, Coins, Copy, RefreshCw, Wallet as WalletIcon } from "lucide-react";
 import { getWallets } from "@wallet-standard/app";
 import { StandardConnect, StandardDisconnect, StandardEvents, type StandardConnectFeature,
   type StandardDisconnectFeature, type StandardEventsFeature } from "@wallet-standard/features";
 import { SolanaSignAndSendTransaction, type SolanaSignAndSendTransactionFeature } from "@solana/wallet-standard-features";
 import bs58 from "bs58";
-import { decimalUsdc, lenders, usdcUnits, type Lender, type LendingAction, type LiveLending as Snapshot } from "../lib/lending";
+import { decimalUsdc, lenders, planIdleLending, providers, reserveUnits, usdcUnits, type IdlePlan,
+  type Lender, type LiveLending as Snapshot } from "../lib/lending";
 import { Modal } from "./dialogs";
+import { SmartWalletCard } from "./smart-wallet";
+import type { SmartWalletSnapshot } from "../lib/smart-wallet";
 
 type Wallet = ReturnType<ReturnType<typeof getWallets>["get"]>[number];
 type Account = Wallet["accounts"][number];
 type Connected = { wallet: Wallet; account: Account };
-type Review = { lender: Lender; action: LendingAction; amount: string | null; address: string };
+type Review = { lender: Lender; amount: string | null; address: string };
 type Receipt = { signature: string; state: "pending" | "confirmed" | "failed" };
 const MAINNET = "solana:mainnet";
 const percent = new Intl.NumberFormat("en-US", { style: "percent", minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const providers: Lender[] = ["jupiter", "kamino"];
 const shortened = (address: string) => `${address.slice(0, 6)}…${address.slice(-4)}`;
+const reserveKey = (address: string) => `bunnywallet.idle-reserve.${address}`;
+const number = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 6 });
+const displayUsdc = (balance: string) => number.format(Number(balance));
+const idleMessages = {
+  invalidReserve: "Enter a valid USDC reserve.",
+  balanceUnavailable: "Reading wallet balance…",
+  noIdle: "No USDC above your wallet reserve.",
+  noRoute: "No eligible lending quote. Refresh to retry.",
+};
+
+class LendingResponseError extends Error {
+  constructor(message: string, readonly status: number) { super(message); }
+}
 
 async function lendingRequest<T>(query = "", init?: RequestInit): Promise<T> {
   const response = await fetch(`/api/lending${query}`, init);
   const data = await response.json();
-  if (!response.ok) throw new Error(data.error ?? "The lending service is unavailable.");
+  if (!response.ok) throw new LendingResponseError(data.error ?? "The lending service is unavailable.", response.status);
   return data as T;
 }
 
-export function LiveLending({ choosing, choose, onAddress }: {
+export function LiveLending({ choosing, choose, onAddress, onSmartWallet, onRates }: {
   choosing: boolean; choose: (open: boolean) => void; onAddress: (address: string) => void;
+  onSmartWallet: (snapshot: SmartWalletSnapshot | undefined) => void;
+  onRates: (rates: Snapshot["rates"] | undefined) => void;
 }) {
   const [wallets, setWallets] = useState<readonly Wallet[]>([]);
   const [connected, setConnected] = useState<Connected>();
@@ -37,14 +54,15 @@ export function LiveLending({ choosing, choose, onAddress }: {
   const [working, setWorking] = useState("");
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [revision, refresh] = useState(0);
-  const [lender, setLender] = useState<Lender>("jupiter");
-  const [action, setAction] = useState<LendingAction>("deposit");
-  const [amount, setAmount] = useState("");
-  const [review, setReview] = useState<Review>();
+  const [reserve, setReserve] = useState<{ owner: string; value: string }>();
+  const [showReserve, setShowReserve] = useState(false);
+  const [withdraw, setWithdraw] = useState<Lender>();
+  const [withdrawAmount, setWithdrawAmount] = useState("");
   const [receipt, setReceipt] = useState<Receipt>();
   const [error, setError] = useState("");
   const [walletError, setWalletError] = useState("");
   const [lookupError, setLookupError] = useState(false);
+  const [copied, setCopied] = useState(false);
   const address = connected?.account.address ?? "";
 
   useEffect(() => {
@@ -59,7 +77,18 @@ export function LiveLending({ choosing, choose, onAddress }: {
 
   useEffect(() => {
     onAddress(address);
+    setShowReserve(false);
+    setCopied(false);
+    if (!address) return;
+    let value = "0";
+    try { value = localStorage.getItem(reserveKey(address)) ?? "0"; }
+    catch { /* The reserve still works for this session when storage is unavailable. */ }
+    setReserve({ owner: address, value: reserveUnits(value) === null ? "0" : value });
   }, [address, onAddress]);
+
+  useEffect(() => {
+    onRates(snapshot?.rates);
+  }, [snapshot?.rates, onRates]);
 
   useEffect(() => {
     const wallet = connected?.wallet;
@@ -71,7 +100,7 @@ export function LiveLending({ choosing, choose, onAddress }: {
       const updated = account ? { wallet, account } : undefined;
       session.current = updated;
       setConnected(updated);
-      setReview(undefined);
+      setWithdraw(undefined);
       setError("");
     });
   }, [connected?.wallet]);
@@ -121,7 +150,7 @@ export function LiveLending({ choosing, choose, onAddress }: {
       const updated = { wallet, account };
       session.current = updated;
       setConnected(updated);
-      setReview(undefined);
+      setWithdraw(undefined);
       setError("");
       choose(false);
     } catch (problem) {
@@ -133,7 +162,7 @@ export function LiveLending({ choosing, choose, onAddress }: {
     const wallet = session.current?.wallet;
     session.current = undefined;
     setConnected(undefined);
-    setReview(undefined);
+    setWithdraw(undefined);
     setError("");
     choose(false);
     try { await (wallet?.features as Partial<StandardDisconnectFeature> | undefined)?.[StandardDisconnect]?.disconnect(); }
@@ -142,35 +171,34 @@ export function LiveLending({ choosing, choose, onAddress }: {
 
   const available = snapshot?.wallet === address ? snapshot?.available : undefined;
   const positions = snapshot?.wallet === address ? snapshot?.positions : undefined;
-  const redeemAll = lender === "kamino" && action === "withdraw";
+  const features = connected?.wallet.features as Partial<SolanaSignAndSendTransactionFeature> | undefined;
+  const versions = features?.[SolanaSignAndSendTransaction]?.supportedTransactionVersions ?? [];
+  const venues = providers.filter((id) => versions.includes(lenders[id].version));
+  const walletReserve = reserve?.owner === address ? reserve.value : null;
+  const plan = walletReserve !== null && snapshot?.wallet === address ? planIdleLending(snapshot, walletReserve, venues) : undefined;
+  const pending = receipt?.state === "pending";
 
-  function reviewAction() {
-    if (!address || busy.current) return;
+  function submitWithdrawal(lender: Lender) {
     setError("");
-    const units = redeemAll ? null : usdcUnits(amount);
+    const redeemAll = lender === "kamino";
+    const units = redeemAll ? null : usdcUnits(withdrawAmount);
     if (!redeemAll && units === null) { setError("Enter a positive USDC amount with up to 6 decimals."); return; }
-    if (action === "deposit" && available != null && units !== null &&
-      units > (usdcUnits(available) ?? 0n)) { setError("The amount exceeds the USDC available in this wallet."); return; }
-    if (lender === "kamino" && action === "deposit" && (units ?? 0n) < 100_000n) {
-      setError("Enter at least 0.1 USDC for the Kamino vault."); return;
-    }
     const position = positions?.[lender];
-    if (action === "withdraw" && position) {
-      if (Number(position.stakedShares ?? 0) > 0) { setError("Manage staked shares directly on Kamino."); return; }
-      if ((usdcUnits(position.usdc) ?? 0n) < (units ?? 1n)) {
-        setError("The wallet-held position is too small for this withdrawal."); return;
-      }
+    if (Number(position?.stakedShares ?? 0) > 0) { setError("Manage staked shares directly on Kamino."); return; }
+    if (!position || (usdcUnits(position.usdc) ?? 0n) < (units ?? 1n)) {
+      setError("The wallet-held position is too small for this withdrawal."); return;
     }
-    setReview({ lender, action, amount: units === null ? null : decimalUsdc(units), address });
+    void sign({ lender, amount: units === null ? null : decimalUsdc(units), address }, "withdraw");
   }
 
-  async function sign(proposal: Review) {
+  async function sign(proposal: Review, action: "withdraw" | "lend-idle", idle?: Extract<IdlePlan, { state: "ready" }>) {
     const current = session.current;
-    if (busy.current || !current || current.account.address !== proposal.address) return;
+    if (busy.current || pending || !current || current.account.address !== proposal.address) return;
     const perform = async () => {
       const { transaction, version } = await lendingRequest<{ transaction: string; version: "legacy" | 0 }>("", {
         method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ lender: proposal.lender, action: proposal.action, amount: proposal.amount, wallet: proposal.address }),
+        body: JSON.stringify({ lender: proposal.lender, action, amount: proposal.amount, wallet: proposal.address,
+          ...(idle && { reserve: idle.reserve, venues }) }),
       });
       if (session.current !== current) throw new Error("Your connected wallet changed. Review the transaction again.");
       const signer = (current.wallet.features as SolanaSignAndSendTransactionFeature)[SolanaSignAndSendTransaction];
@@ -181,8 +209,8 @@ export function LiveLending({ choosing, choose, onAddress }: {
         options: { preflightCommitment: "confirmed", skipPreflight: false },
       });
       setReceipt({ signature: bs58.encode(output.signature), state: "pending" });
-      setReview(undefined);
-      setAmount("");
+      setWithdraw(undefined);
+      setWithdrawAmount("");
     };
     busy.current = true;
     setError("");
@@ -195,78 +223,154 @@ export function LiveLending({ choosing, choose, onAddress }: {
         });
       } else await perform();
     } catch (problem) {
+      if (problem instanceof LendingResponseError && problem.status === 409) refresh((value) => value + 1);
       setError(problem instanceof Error ? problem.message : "Could not sign the lending transaction.");
     } finally { busy.current = false; setWorking(""); }
   }
 
+  async function signSmart(payload: object) {
+    const current = session.current;
+    const chain = "solana:devnet";
+    if (!current?.account.chains.includes(chain)) throw new Error("Enable Solana Devnet in your connected wallet.");
+    if (busy.current) throw new Error("Finish the current wallet request first.");
+    busy.current = true;
+    try {
+      const response = await fetch("/api/smart-wallet", { method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ...payload, wallet: current.account.address }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error);
+      if (session.current !== current) throw new Error("Your connected wallet changed.");
+      const signer = (current.wallet.features as SolanaSignAndSendTransactionFeature)[SolanaSignAndSendTransaction];
+      if (!signer?.supportedTransactionVersions.includes("legacy")) throw new Error("This wallet cannot sign the Devnet transaction.");
+      const [output] = await signer.signAndSendTransaction({ account: current.account, chain,
+        transaction: Uint8Array.from(atob(data.transaction), (character) => character.charCodeAt(0)),
+        options: { preflightCommitment: "confirmed", skipPreflight: false },
+      });
+      return bs58.encode(output.signature);
+    } finally { busy.current = false; }
+  }
+
   const rates = snapshot?.rates;
-  const jupiterRate = rates?.jupiter?.baseRate;
-  const kaminoRate = rates?.kamino?.baseRate;
-  const higher = jupiterRate !== undefined && kaminoRate !== undefined && jupiterRate !== kaminoRate
-    ? (jupiterRate > kaminoRate ? "jupiter" : "kamino") : null;
+  const scale = Math.max(.04, rates?.jupiter?.baseRate ?? 0, rates?.kamino?.baseRate ?? 0);
+  const active = plan?.state === "ready" ? plan : null;
+  const ordered = [...providers].sort((first, second) => (rates?.[second]?.baseRate ?? -1) - (rates?.[first]?.baseRate ?? -1));
+  const positionsKnown = positions?.jupiter && positions?.kamino;
+  const supply = positionsKnown ? Number(positions.jupiter?.usdc) + Number(positions.kamino?.usdc) : null;
 
   return (
-    <section className="content-section strategy-section live-lending" id="lending" aria-labelledby="lending-title">
-      <div className="section-heading">
-        <div><p className="section-label"><span /> SOLANA MAINNET</p><h2 id="lending-title">USDC lending</h2></div>
-        <p>Compare live base rates. Supply real USDC to a provider from your Solana wallet or withdraw back to the same wallet.</p>
-      </div>
-      <div className="vault-balance-grid">
-        {providers.map((id) => {
-          const rate = rates?.[id];
-          return <article className="vault-card" key={id}>
-            <div className="vault-card-heading"><h3>{lenders[id].name}</h3>
-              <a className="lending-source" href={lenders[id].url} target="_blank" rel="noreferrer" aria-label={`Open ${lenders[id].name}`}><ArrowUpRight size={17} /></a></div>
-            <p className="muted">{lenders[id].pool}</p>
-            <div className="lending-rate"><strong>{rate ? percent.format(rate.baseRate) : "—"}</strong> <span>{rate ? "Base annual rate" : snapshot || lookupError ? "Rate unavailable" : "Loading rate"}</span></div>
-            {rate && <small className="muted">Read at {new Date(rate.observedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</small>}
-            {higher === id && <small className="lending-higher">Higher displayed base rate</small>}
-            {address && <dl className="receipt"><dt>Wallet-held position</dt><dd>{positions?.[id] ? `${positions[id].usdc} USDC` : "—"}</dd>
-              {Number(positions?.[id]?.stakedShares ?? 0) > 0 && <><dt>Staked shares</dt><dd>{positions?.[id]?.stakedShares}</dd></>}</dl>}
-          </article>;
-        })}
-      </div>
-      <div className="lending-wallet vault-card">
-        <div className="vault-card-heading"><h3><WalletIcon size={18} /> {connected ? `${connected.wallet.name} · ${shortened(address)}` : "Solana wallet"}</h3>
-          {connected ? <span title={address}>{available != null ? `${available} USDC available` : "USDC balance unavailable"}</span> :
-            <button type="button" className="button dark" onClick={() => { setWalletError(""); choose(true); }}>Connect wallet</button>}
-        </div>
-        {connected && !review && <form className="lending-form" onSubmit={(event) => { event.preventDefault(); reviewAction(); }}>
-          <label className="field">Provider<select value={lender} disabled={Boolean(working)} onChange={(event) => { setLender(event.target.value as Lender); setError(""); }}>
-            {providers.map((id) => <option key={id} value={id}>{lenders[id].name}</option>)}
-          </select></label>
-          <label className="field">Action<select value={action} disabled={Boolean(working)} onChange={(event) => { setAction(event.target.value as LendingAction); setError(""); }}>
-            <option value="deposit">Supply USDC</option><option value="withdraw">Withdraw USDC</option>
-          </select></label>
-          {redeemAll ? <p className="muted">Redeem all wallet-held shares.</p> :
-            <label className="field">Amount in USDC<input inputMode="decimal" value={amount} disabled={Boolean(working)} onChange={(event) => setAmount(event.target.value)} required /></label>}
-          <button className="button dark" disabled={Boolean(working) || receipt?.state === "pending"}>Review transaction</button>
-        </form>}
-        {review && connected && <div className="vault-preview" aria-label="Review mainnet transaction">
-          <dl className="receipt">
-            <dt>Network</dt><dd>Solana Mainnet</dd>
-            <dt>Wallet</dt><dd title={review.address}>{shortened(review.address)}</dd>
-            <dt>Provider</dt><dd>{lenders[review.lender].name}</dd>
-            <dt>{review.action === "deposit" ? "Supply" : "Withdraw"}</dt><dd>{review.amount ? `${review.amount} USDC` : "All wallet-held shares"}</dd>
-          </dl>
-          <p className="muted">Your wallet will display the transaction and SOL network fee for approval.</p>
-          <div className="form-actions">
-            <button type="button" className="button plain" disabled={Boolean(working)} onClick={() => { setReview(undefined); setError(""); }}>Back</button>
-            <button type="button" className="button dark" disabled={Boolean(working)} onClick={() => void sign(review)}>{working || "Sign in wallet"}</button>
+    <section className="content-section strategy-section live-lending" id="lending" aria-labelledby="smart-wallet-title">
+      <div className="lending-grid">
+        <SmartWalletCard key={address} owner={address} connect={() => choose(true)} sign={signSmart} onSnapshot={onSmartWallet} />
+        <article className="vault-card rates-card">
+          <div className="vault-card-heading">
+            <h2>Lending rates</h2>
+            <button type="button" className="icon-button" title="Refresh lending data" aria-label="Refresh lending data"
+              onClick={() => refresh((value) => value + 1)}><RefreshCw size={16} /></button>
           </div>
-        </div>}
-        {error && <p className="error" role="alert">{error}</p>}
-        {receipt && <div className="lending-receipt" role="status">
-          <span>{receipt.state === "confirmed" ? "Confirmed on Solana" : receipt.state === "failed" ? "Transaction failed on Solana" : "Submitted · awaiting confirmation"}</span>
-          <a href={`https://explorer.solana.com/tx/${receipt.signature}`} target="_blank" rel="noreferrer">View transaction <ArrowUpRight size={14} /></a>
-          {receipt.state === "pending" && <button type="button" className="button plain" onClick={() => setReceipt({ ...receipt })}>Check status</button>}
-          <button type="button" className="button plain" onClick={() => setReceipt(undefined)}>Dismiss</button>
-        </div>}
-        <div className="lending-actions">
-          <button type="button" className="button plain" onClick={() => refresh((value) => value + 1)}><RefreshCw size={15} /> Refresh lending data</button>
-          {connected && <button type="button" className="button plain" disabled={Boolean(working)} onClick={() => void disconnect()}>Disconnect wallet</button>}
-        </div>
+          <p className="muted">Current base rates · annualized</p>
+          <div className="rate-chart" aria-label="Current annualized lending rates">
+            {ordered.map((id) => {
+              const rate = rates?.[id];
+              return <div className="rate-series" key={id}>
+                <div className="rate-heading">
+                  <a href={lenders[id].url} target="_blank" rel="noreferrer">{lenders[id].name} <ArrowUpRight size={13} /></a>
+                  <strong>{rate ? percent.format(rate.baseRate) : "—"}</strong>
+                </div>
+                <div className="rate-track" aria-hidden="true"><span data-lender={id}
+                  style={{ width: rate ? `${rate.baseRate / scale * 100}%` : "0%" }} /></div>
+              </div>;
+            })}
+            <div className="rate-axis" aria-hidden="true"><span>0%</span><span>{percent.format(scale / 2)}</span><span>{percent.format(scale)}</span></div>
+          </div>
+          <div className="lending-total">
+            <span>External wallet lent</span><strong>{supply === null ? "—" : `${displayUsdc(String(supply))} USDC`}</strong>
+          </div>
+        </article>
       </div>
+      {connected && <details className="lending-positions vault-card">
+        <summary>Direct lending from external wallet</summary>
+        <p className="muted">Mainnet · separate from your Devnet Smart Wallet</p>
+        <article className="vault-card wallet-overview">
+          <div className="vault-card-heading">
+            <h2 id="connected-wallet-title"><WalletIcon size={19} /> External wallet</h2>
+            <span className="network-pill"><i /> Solana Mainnet</span>
+          </div>
+          <div className="wallet-balance">
+            <strong>{available == null ? "—" : displayUsdc(available)}</strong><small>USDC</small>
+          </div>
+          {connected ? <>
+            <div className="wallet-identity">
+              <span title={address}>{connected.wallet.name} · {shortened(address)}</span>
+              <button type="button" className="button plain address-action" aria-label="Copy wallet address" onClick={async () => {
+                try { await navigator.clipboard.writeText(address); setCopied(true); }
+                catch { setError("Could not copy the wallet address."); }
+              }}><Copy size={15} aria-hidden="true" /> {copied ? "Copied" : "Copy"}</button>
+            </div>
+            <div className="auto-lending-plan">
+              <div className="route-line">
+                <span><Coins size={15} /> Auto route</span>
+                <strong>{active ? `${displayUsdc(active.amount)} USDC → ${lenders[active.lender].name}` : "—"}</strong>
+              </div>
+              <div className="route-line">
+                <span>Keep in wallet</span>
+                <button type="button" className="button plain reserve-action" aria-expanded={showReserve}
+                  aria-controls="wallet-reserve-control" onClick={() => setShowReserve(!showReserve)}>
+                  {walletReserve === null ? "—" : `${walletReserve || "0"} USDC`} <small>Edit</small>
+                </button>
+              </div>
+              {showReserve && <label className="field" id="wallet-reserve-control">Wallet reserve in USDC
+                <input inputMode="decimal" disabled={Boolean(working)} value={walletReserve ?? "0"} onChange={(event) => {
+                  const value = event.target.value;
+                  setReserve({ owner: address, value });
+                  if (reserveUnits(value) !== null) {
+                    try { localStorage.setItem(reserveKey(address), value); }
+                    catch { /* Use the reserve for this session. */ }
+                  }
+                }} />
+              </label>}
+            </div>
+            {active ? <button type="button" className="button dark earn-action" disabled={Boolean(working) || pending}
+              onClick={() => void sign({ lender: active.lender, amount: active.amount, address }, "lend-idle", active)}>
+              {working || "Lend idle USDC"} <ArrowRight size={17} />
+            </button> : <p className="muted" role="status">{lookupError ? "Wallet data unavailable." :
+              plan && plan.state !== "ready" ? idleMessages[plan.state] : "Reading wallet balance…"}</p>}
+          </> : <>
+            <p className="muted">Connect to see your USDC balance.</p>
+            <button type="button" className="button dark earn-action" onClick={() => { setWalletError(""); choose(true); }}>
+              Connect wallet <ArrowRight size={17} />
+            </button>
+          </>}
+        </article>
+      </details>}
+      {connected && <details className="lending-positions vault-card">
+        <summary>Lending positions</summary>
+        {providers.map((id) => {
+          const position = positions?.[id];
+          const availableToWithdraw = Number(position?.usdc ?? 0) > 0 && Number(position?.stakedShares ?? 0) === 0;
+          return <div className="position-route" key={id}>
+            <div><strong>{lenders[id].name}</strong><small>{lenders[id].pool}</small></div>
+            <span>{position ? `${displayUsdc(position.usdc)} USDC` : "—"}</span>
+            {availableToWithdraw && <button type="button" className="button outline" disabled={Boolean(working) || pending}
+              onClick={() => { setWithdraw(id); setWithdrawAmount(""); setError(""); }}><ArrowDownToLine size={15} /> Withdraw</button>}
+          </div>;
+        })}
+        {withdraw && <form className="withdraw-form" onSubmit={(event) => { event.preventDefault(); submitWithdrawal(withdraw); }}>
+          {withdraw === "jupiter" ? <label className="field">USDC to withdraw
+            <input autoComplete="off" inputMode="decimal" value={withdrawAmount} disabled={Boolean(working)}
+              onChange={(event) => setWithdrawAmount(event.target.value)} required />
+          </label> : <span>Redeem all wallet-held Kamino shares</span>}
+          <button type="button" className="button plain" disabled={Boolean(working)} onClick={() => setWithdraw(undefined)}>Cancel</button>
+          <button className="button dark" disabled={Boolean(working) || pending}>{working || "Sign withdrawal"}</button>
+        </form>}
+        <button type="button" className="button plain disconnect-action" disabled={Boolean(working)} onClick={() => void disconnect()}>Disconnect wallet</button>
+      </details>}
+      {error && <p className="error" role="alert">{error}</p>}
+      {receipt && <div className="lending-receipt" role="status">
+        <span>{receipt.state === "confirmed" ? "Confirmed on Solana" : receipt.state === "failed" ? "Transaction failed on Solana" : "Awaiting confirmation"}</span>
+        <a href={`https://explorer.solana.com/tx/${receipt.signature}`} target="_blank" rel="noreferrer">View transaction <ArrowUpRight size={14} /></a>
+        {pending ? <button type="button" className="button plain" onClick={() => setReceipt({ ...receipt })}>Check status</button> :
+          <button type="button" className="button plain" onClick={() => setReceipt(undefined)}>Dismiss</button>}
+      </div>}
       {choosing && <Modal title="Connect a Solana wallet" close={() => { if (!busy.current) choose(false); }}>
         {wallets.length ? <div className="lending-wallet-list">{wallets.map((wallet, index) => <button
           type="button" className="button outline" key={`${wallet.name}-${index}`} disabled={Boolean(working)}

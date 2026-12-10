@@ -1,5 +1,5 @@
 import { Connection, PublicKey, VersionedTransaction } from "@solana/web3.js";
-import { decimalUsdc, KAMINO_VAULT, USDC_MINT, type Lender, type LendingAction, type LiveLending } from "./lending.ts";
+import { decimalUsdc, KAMINO_VAULT, lenders, USDC_MINT, type Lender, type LendingAction, type LiveLending } from "./lending.ts";
 
 const JUPITER_API = "https://api.jup.ag/lend/v1/earn";
 const KAMINO_API = "https://api.kamino.finance";
@@ -136,6 +136,15 @@ export async function liveLending(wallet?: PublicKey): Promise<LiveLending> {
   return wallet ? { rates, wallet: wallet.toBase58(), available, positions: { jupiter: jupiterUser, kamino: kaminoUser } } : { rates };
 }
 
+export async function idleLendingSnapshot(wallet: PublicKey): Promise<LiveLending> {
+  const [available, jupiter, kamino] = await Promise.all([
+    walletBalance(wallet),
+    jupiterRate().catch(() => null),
+    kaminoMetrics().then(({ rate }) => rate).catch(() => null),
+  ]);
+  return { wallet: wallet.toBase58(), available, rates: { jupiter, kamino } };
+}
+
 export class LendingUnavailable extends Error {}
 
 async function checkTransaction(transaction: VersionedTransaction, provider: Lender, action: LendingAction,
@@ -195,8 +204,8 @@ async function checkTransaction(transaction: VersionedTransaction, provider: Len
 export async function prepareLending(provider: Lender, action: LendingAction, wallet: PublicKey, amount: bigint | null) {
   const signer = wallet.toBase58();
   const redeemAll = action === "withdraw" && provider === "kamino";
-  if (action === "deposit" && provider === "kamino" && (amount ?? 0n) < 100_000n) {
-    throw new LendingUnavailable("The Kamino vault currently requires at least 0.1 USDC per deposit.");
+  if (action === "deposit" && (amount ?? 0n) < lenders[provider].minimum) {
+    throw new LendingUnavailable(`Enter at least ${decimalUsdc(lenders[provider].minimum)} USDC for this deposit.`);
   }
   if (redeemAll) {
     const position = await kaminoPosition(wallet, kaminoMetrics());

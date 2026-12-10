@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import {
-  ArrowDown, ArrowRight, ArrowUpRight, ChartNoAxesCombined, CircleDot, Layers3, Orbit, Rabbit, Wallet,
+  ArrowRight, ArrowUpRight, ChartNoAxesCombined, FlaskConical, Orbit, Rabbit, Wallet,
 } from "lucide-react";
 import { MarketDialog, StrategyDialog } from "./dialogs";
 import { PortfolioBuilder } from "./portfolio-builder";
@@ -16,6 +16,8 @@ import {
   type Ledger, type Strategy,
 } from "../lib/strategies";
 import { products } from "../lib/products";
+import type { SmartWalletSnapshot } from "../lib/smart-wallet";
+import type { LiveLending as LendingSnapshot } from "../lib/lending";
 
 const storageKey = "bunnywallet.managed-web.v1";
 const categories = ["All strategies", "Macro", "Technology"] as const;
@@ -40,6 +42,8 @@ export function Website() {
   const [lab, setLab] = useState(false);
   const [walletPicker, setWalletPicker] = useState(false);
   const [walletAddress, setWalletAddress] = useState("");
+  const [smartWallet, setSmartWallet] = useState<SmartWalletSnapshot>();
+  const [rates, setRates] = useState<LendingSnapshot["rates"]>();
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
 
@@ -69,15 +73,15 @@ export function Website() {
   const showing = strategies.filter((item) => category === "All strategies" || item.category === category);
   return (
     <>
+      <a className="skip-link" href="#main">Skip to content</a>
       <header className="site-header" id="top">
         <a className="wordmark" href="#top" aria-label="BunnyWallet home">
           <span className="brand-mark"><Rabbit size={25} strokeWidth={1.8} /></span>BunnyWallet
         </a>
         <nav className="main-nav" aria-label="Main navigation">
+          <a href="#lending">Wallet</a>
           <a href="#vault">Vault</a>
-          <a href="#strategies">Strategies</a>
           <button type="button" onClick={() => setMarkets(true)}>Markets</button>
-          <button type="button" onClick={() => setLab(true)}>Model Lab</button>
           <a href="#portfolio">Portfolio</a>
         </nav>
         {walletAddress ? <a href="#lending" className="button header-action">
@@ -87,35 +91,18 @@ export function Website() {
         </button>}
       </header>
 
-      <main>
-        <section className="hero" aria-labelledby="hero-title">
-          <div className="hero-content">
-            <div className="hero-label"><CircleDot size={14} /> PREDICTION MARKETS</div>
-            <h1 id="hero-title">Managed<br />prediction<br />portfolios.</h1>
-            <p>Preview managed prediction strategies and compare live USDC lending on Solana.</p>
-            <a href="#vault" className="button hero-action">Open managed vault <ArrowDown size={17} /></a>
-          </div>
-          <a href="#vault" className="hero-card" aria-label="Open the managed vault">
-            <span className="hero-card-icon"><Layers3 size={20} strokeWidth={1.6} /></span>
-            <span><strong>Managed vault</strong><small>{loaded ? `${usd(ledger.cash)} available` : "$1,000 virtual starting balance"}</small></span>
-            <ArrowUpRight size={19} className="hero-card-arrow" />
-          </a>
+      <main id="main">
+        <section className="content-section dashboard-intro" aria-labelledby="hero-title">
+          <div><h1 id="hero-title">Portfolio overview</h1><p>Smart Wallet, managed prediction vaults and USDC yield.</p></div>
+          <button type="button" className="button outline" onClick={() => setLab(true)}><FlaskConical size={16} /> Model Lab</button>
         </section>
 
-        <section className="market-band" aria-label="Product details">
-          <a href="#lending"><span className="band-indicator" /> <strong>Live USDC lending</strong></a>
-          <div><strong>2</strong> strategies</div>
-          <div><strong>3</strong> risk tiers per strategy</div>
-          <button type="button" onClick={() => setMarkets(true)}>Kalshi market feed <ArrowUpRight size={15} /></button>
-        </section>
-
-        <LiveLending choosing={walletPicker} choose={setWalletPicker} onAddress={setWalletAddress} />
-        <ManagedVault ledger={ledger} loaded={loaded} save={save} />
+        <LiveLending choosing={walletPicker} choose={setWalletPicker} onAddress={setWalletAddress} onSmartWallet={setSmartWallet} onRates={setRates} />
+        <ManagedVault ledger={ledger} loaded={loaded} save={save} rates={rates} smartWallet={smartWallet?.owner === walletAddress ? smartWallet : undefined} />
 
         <section className="content-section strategy-section" id="strategies" aria-labelledby="strategy-title">
           <div className="section-heading">
-            <div><p className="section-label"><span /> INVEST</p><h2 id="strategy-title">Explore strategies</h2></div>
-            <p>Choose a direct basket, a risk tranche or an Earn Note. Compare payouts across scenarios before allocating paper funds.</p>
+            <h2 id="strategy-title">Strategies</h2><span className="network-pill">Paper</span>
           </div>
           <div className="strategy-controls">
             <div className="filter-row" role="group" aria-label="Filter strategies">
@@ -143,8 +130,7 @@ export function Website() {
         <section className="portfolio-shell" id="portfolio" aria-labelledby="portfolio-title">
           <div className="content-section portfolio-section">
             <div className="section-heading">
-              <div><p className="section-label"><span /> TRACK</p><h2 id="portfolio-title">Direct positions</h2></div>
-              <p>Review your model positions and the cash received when a demo cohort settles.</p>
+              <h2 id="portfolio-title">Direct positions</h2><span className="network-pill">Paper</span>
             </div>
             <Portfolio ledger={ledger} loaded={loaded} notice={notice} error={error} onSettle={async (item, scenario, round) => {
               setError("");
@@ -171,7 +157,6 @@ export function Website() {
 
       <footer className="site-footer">
         <a className="wordmark" href="#top"><span className="brand-mark"><Rabbit size={23} strokeWidth={1.8} /></span>BunnyWallet</a>
-        <span>Paper investing · Model positions and virtual funds</span>
         <a href="#top">Back to top <ArrowUpRight size={15} /></a>
       </footer>
 

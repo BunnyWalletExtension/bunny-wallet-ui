@@ -1,6 +1,6 @@
 import bs58 from "bs58";
-import { usdcUnits } from "../../../lib/lending";
-import { LendingUnavailable, liveLending, mainnetWallet, prepareLending, solana } from "../../../lib/lending-server";
+import { planIdleLending, providers, reserveUnits, usdcUnits } from "../../../lib/lending";
+import { idleLendingSnapshot, LendingUnavailable, liveLending, mainnetWallet, prepareLending, solana } from "../../../lib/lending-server";
 
 export const runtime = "nodejs";
 
@@ -34,10 +34,29 @@ export async function POST(request: Request) {
   const wallet = mainnetWallet(data?.wallet);
   const action = data?.action;
   const lender = data?.lender;
-  if (!wallet || (lender !== "jupiter" && lender !== "kamino") || (action !== "deposit" && action !== "withdraw")) {
+  if (!wallet) return error("Connect a Solana wallet.", 400);
+  if (action === "lend-idle") {
+    if (typeof data.reserve !== "string" || reserveUnits(data.reserve) === null || !Array.isArray(data.venues)) {
+      return error("Enter a valid wallet reserve.", 400);
+    }
+    try {
+      const snapshot = await idleLendingSnapshot(wallet);
+      const eligible = providers.filter((id) => data.venues.includes(id));
+      const plan = planIdleLending(snapshot, data.reserve, eligible);
+      if (plan.state !== "ready" || plan.amount !== data.amount || plan.lender !== lender) {
+        return error("Balance or lending route changed. Review the updated plan.", 409);
+      }
+      const prepared = await prepareLending(plan.lender, "deposit", wallet, usdcUnits(plan.amount));
+      return Response.json(prepared, { headers });
+    } catch (problem) {
+      return problem instanceof LendingUnavailable ? error(problem.message, 422) :
+        error("Could not prepare this transaction. Check the provider and Solana network, then try again.", 502);
+    }
+  }
+  if ((lender !== "jupiter" && lender !== "kamino") || action !== "withdraw") {
     return error("Choose a supported lending action and connect a Solana wallet.", 400);
   }
-  const redeemAll = lender === "kamino" && action === "withdraw";
+  const redeemAll = lender === "kamino";
   const units = typeof data.amount === "string" ? usdcUnits(data.amount) : null;
   if (redeemAll ? data.amount !== null : units === null) {
     return error(redeemAll ? "Select Redeem all shares for this Kamino vault." : "Enter a positive USDC amount with up to 6 decimals.", 400);

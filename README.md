@@ -87,13 +87,19 @@ Ví dụ mô phỏng, một kỳ nhận 1.000 USDC và nhà đầu tư góp 100 
 
 ### USDC lending trên Solana Mainnet
 
-Trong **USDC lending**, bấm **Connect wallet** và chọn ví Solana hỗ trợ Wallet Standard. Website đọc số dư USDC, vị thế và mức lãi cơ sở hiện tại từ Jupiter Lend USDC Earn và Kamino Earn Steakhouse USDC. Phần so sánh dùng lãi cơ sở, loại trừ ưu đãi. Lãi suất thay đổi theo giao thức.
+Dashboard hiển thị mức lãi cơ sở từ Jupiter Lend USDC Earn và Kamino Earn Steakhouse USDC. Phần so sánh loại trừ ưu đãi. Lãi suất thay đổi theo giao thức.
 
-Chọn nhà cung cấp, số USDC và xem lại giao dịch. Máy chủ dựng giao dịch chưa ký từ API chính thức, kiểm tra chương trình, tài khoản và mô phỏng bằng RPC. Ví người dùng ký và gửi lên Mainnet. Ví cần SOL để trả phí. Khoản gửi Jupiter nhận jlUSDC. Khoản gửi Kamino nhận cổ phần trong ví để có thể rút toàn bộ về cùng ví. Với Kamino, quản lý cổ phần đã stake hoặc lệnh rút cần thanh khoản bổ sung trực tiếp trên Kamino.
+Trong **Direct lending from external wallet**, hệ thống tính USDC có thể gửi sau khi trừ mức giữ lại trong ví, rồi chọn giao thức có lãi cơ sở cao nhất trong các báo giá còn hiệu lực và tương thích với ví. Khi bấm **Lend idle USDC**, máy chủ đọc lại số dư và tính lại lộ trình trước khi dựng giao dịch chưa ký. Ví ký và phát lệnh. Mục **Lending positions** giữ thao tác rút Jupiter theo số tiền hoặc rút toàn bộ cổ phần Kamino đang giữ trong ví. Với cổ phần Kamino đã stake, dùng giao diện Kamino.
 
 `SOLANA_MAINNET_RPC_URL` có thể trỏ tới RPC Mainnet riêng nếu cần hạn mức cao hơn RPC mặc định. `JUPITER_API_KEY` là khóa máy chủ tùy chọn cho API Jupiter. Sau khi kết nối, máy chủ dùng địa chỉ công khai để đọc vị thế trên cả hai giao thức. Chữ ký giao dịch luôn do ví cấp.
 
-Lending Mainnet hiện thực thi trực tiếp bằng ví người dùng. Managed vault dự đoán bên dưới dùng vốn mô phỏng và kế hoạch phân bổ của vault không điều chuyển tài sản thật. [Jupiter Earn API](https://developers.jup.ag/docs/lend/earn/api) · [Kamino Earn API](https://docs.kamino.com/build/api-reference/earn/actions/deposit/kvault-deposit)
+Lending Mainnet hiện thực thi trực tiếp bằng ví người dùng. [Jupiter Earn API](https://developers.jup.ag/docs/lend/earn/api) · [Kamino Earn API](https://docs.kamino.com/build/api-reference/earn/actions/deposit/kvault-deposit)
+
+### Smart Wallet và kế hoạch Vault
+
+Website dò Smart Wallet theo địa chỉ ví ngoài trên **Devnet**. Người dùng có thể tạo ví một lần, nạp Devnet USDC `4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU` theo số tiền và rút USDC về ví ngoài. Địa chỉ Smart Wallet dùng PDA của chương trình `solana-lending` hiện có. Ví Wallet Standard phải hỗ trợ `solana:devnet`. Có thể cấu hình `SOLANA_DEVNET_RPC_URL` để dùng RPC Devnet riêng.
+
+**Managed Vault** dùng số dư Devnet để xem trước phân bổ theo mục tiêu, kỳ hạn và ngân sách nhập. Chênh lệch giữa số dư Smart Wallet và phần vào Vault được hiển thị là vốn dự kiến sang lending. Lộ trình hiển thị là tham chiếu từ lãi suất Mainnet. Gửi tiền từ Smart Wallet vào vault dự đoán và tự thực thi lending cần chương trình Smart Wallet và vault trên Mainnet cùng bộ kết nối CPI cho các giao thức được chọn.
 
 ### Managed vault mô phỏng
 

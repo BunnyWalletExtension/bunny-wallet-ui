@@ -1,12 +1,14 @@
 export const USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 export const KAMINO_VAULT = "HDsayqAsDWy3QvANGqh2yNraqcD8Fnjgh73Mhb3WRS5E";
 export const lenders = {
-  jupiter: { name: "Jupiter Lend", pool: "USDC Earn", url: "https://jup.ag/lend/earn" },
-  kamino: { name: "Kamino Earn", pool: "Steakhouse USDC", url: `https://kamino.com/earn/vault/${KAMINO_VAULT}` },
+  jupiter: { name: "Jupiter Lend", pool: "USDC Earn", url: "https://jup.ag/lend/earn", minimum: 1n, version: "legacy" },
+  kamino: { name: "Kamino Earn", pool: "Steakhouse USDC", url: `https://kamino.com/earn/vault/${KAMINO_VAULT}`, minimum: 100_000n, version: 0 },
 } as const;
 
 export type Lender = keyof typeof lenders;
 export type LendingAction = "deposit" | "withdraw";
+export const providers: readonly Lender[] = ["jupiter", "kamino"];
+export const MAX_RATE_AGE_MS = 120_000;
 export type LendingRate = { baseRate: number; observedAt: number };
 export type LendingPosition = { usdc: string; stakedShares?: string };
 export type LiveLending = {
@@ -26,4 +28,33 @@ export function usdcUnits(input: string) {
 export function decimalUsdc(units: bigint) {
   const fraction = (units % 1_000_000n).toString().padStart(6, "0").replace(/0+$/, "");
   return `${units / 1_000_000n}${fraction && `.${fraction}`}`;
+}
+
+export function reserveUnits(input: string) {
+  return /^0{1,10}(?:\.0{1,6})?$/.test(input.trim()) ? 0n : usdcUnits(input);
+}
+
+export type IdlePlan =
+  | { state: "ready"; lender: Lender; amount: string; reserve: string; baseRate: number }
+  | { state: "invalidReserve" | "balanceUnavailable" | "noIdle" | "noRoute" };
+
+export function planIdleLending(snapshot: LiveLending | undefined, reserve: string,
+  eligible: readonly Lender[] = providers, now = Date.now()): IdlePlan {
+  const held = reserveUnits(reserve);
+  if (held === null) return { state: "invalidReserve" };
+  const balance = snapshot?.available == null ? null : reserveUnits(snapshot.available);
+  if (!snapshot || balance === null) return { state: "balanceUnavailable" };
+  const amount = balance - held;
+  if (amount <= 0n) return { state: "noIdle" };
+
+  let best: Extract<IdlePlan, { state: "ready" }> | undefined;
+  for (const lender of providers) {
+    const rate = snapshot.rates[lender];
+    if (!eligible.includes(lender) || amount < lenders[lender].minimum ||
+        !rate || now - rate.observedAt > MAX_RATE_AGE_MS || !Number.isFinite(rate.baseRate)) continue;
+    if (!best || rate.baseRate > best.baseRate) {
+      best = { state: "ready", lender, amount: decimalUsdc(amount), reserve: decimalUsdc(held), baseRate: rate.baseRate };
+    }
+  }
+  return best ?? { state: "noRoute" };
 }

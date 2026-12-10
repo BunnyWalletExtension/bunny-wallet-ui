@@ -2,7 +2,9 @@
 
 import { useRef, useState } from "react";
 import { ArrowDown, ArrowRight, Layers3, Wallet } from "lucide-react";
-import { products } from "../lib/products";
+import { products, tiers } from "../lib/products";
+import { lenders, planIdleLending, type LiveLending as LendingSnapshot } from "../lib/lending";
+import { managedAmounts, type SmartWalletSnapshot } from "../lib/smart-wallet";
 import { budgetCents, MINIMUM, strategies, usd, type Ledger } from "../lib/strategies";
 import {
   deployVault, paperTransfer, quoteVault, settleVault, vaultFor, vaultHorizons, vaultProfiles, vaultScenarios,
@@ -46,12 +48,36 @@ function Routing({ quote }: { quote: VaultQuote }) {
   );
 }
 
-export function ManagedVault({ ledger, loaded, save }: { ledger: Ledger; loaded: boolean; save: SaveLedger }) {
+function ScenarioChart({ quote }: { quote: VaultQuote }) {
+  const cases = [["All lose", quote.predictionProceeds.worst], ["Mixed", quote.predictionProceeds.mixed],
+    ["All win", quote.predictionProceeds.best]] as const;
+  const extent = Math.max(1, ...cases.map(([, proceeds]) => Math.abs(proceeds - quote.prediction)));
+  return <article className="vault-card scenarios-card">
+    <div className="vault-card-heading"><h3>Scenario P&L</h3><span className="network-pill">Paper</span></div>
+    <p className="muted">{usd(quote.budget)} modeled budget</p>
+    <div className="scenario-chart">
+      {cases.map(([name, proceeds]) => {
+        const net = proceeds - quote.prediction;
+        return <div className="scenario-line" key={name}>
+          <span>{name}</span>
+          <div className="scenario-track" aria-hidden="true"><i className={net < 0 ? "negative" : "positive"}
+            style={{ width: `${Math.abs(net) / extent * 50}%` }} /></div>
+          <strong className={net < 0 ? "negative" : "positive"}>{net > 0 && "+"}{usd(net)}</strong>
+        </div>;
+      })}
+    </div>
+  </article>;
+}
+
+export function ManagedVault({ ledger, loaded, save, smartWallet, rates }: {
+  ledger: Ledger; loaded: boolean; save: SaveLedger; smartWallet?: SmartWalletSnapshot; rates?: LendingSnapshot["rates"];
+}) {
   const vault = vaultFor(ledger);
   const [funding, setFunding] = useState("500");
   const [transfer, setTransfer] = useState("500");
   const [withdrawal, setWithdrawal] = useState("");
   const [objective, setObjective] = useState<VaultProfile>("balanced");
+  const [budget, setBudget] = useState<{ owner: string; value: string }>();
   const [horizon, setHorizon] = useState<VaultHorizon>("medium");
   const [scenario, setScenario] = useState<CycleScenario>("mixed");
   const [draft, setDraft] = useState<{ quote: VaultQuote; id: string }>();
@@ -90,13 +116,64 @@ export function ManagedVault({ ledger, loaded, save }: { ledger: Ledger; loaded:
 
   const deployed = vault.cycle?.quote;
   const last = vault.receipts[0];
+  const profile = vaultProfiles[objective];
+  const exposure = profile.maxExposure;
+  const sample = quoteVault({ ...ledger, vault: { available: 100_000, receipts: [], transfers: [] } }, objective, horizon);
+  const userBudget = smartWallet && budget?.owner === smartWallet.owner ? budget.value : "";
+  const projected = smartWallet?.initialized ? managedAmounts(smartWallet.usdc, exposure, userBudget) : undefined;
+  const destination = rates && projected ? planIdleLending({ rates, available: projected.idle }, "0") : null;
+  const visualExposure = projected && Number(smartWallet?.usdc) > 0
+    ? Number(projected.prediction) / Number(smartWallet?.usdc) * 100 : exposure;
 
   return (
     <section className="content-section managed-vault strategy-section" id="vault" aria-labelledby="vault-title">
       <div className="section-heading">
-        <div><p className="section-label"><span /> MANAGE</p><h2 id="vault-title">Managed vault</h2></div>
-        <p>Use paper USDC to preview a managed prediction allocation. To supply real USDC, connect your wallet in <a href="#lending">USDC lending</a>.</p>
+        <h2 id="vault-title">Managed Vault</h2><span className="network-pill devnet">Preview</span>
       </div>
+      <div className="vault-insights">
+        <article className="vault-card profile-card">
+          <fieldset className="vault-objectives" disabled={busy}>
+            <legend>Risk profile</legend>
+            <div className="vault-profiles">
+              {Object.entries(vaultProfiles).map(([id, profile]) => <label key={id}>
+                <input type="radio" name="vault-objective" value={id} checked={objective === id}
+                  onChange={() => { setObjective(id as VaultProfile); setDraft(undefined); }} />
+                <span><strong>{profile.title}</strong><small>{profile.risk}/100</small></span>
+              </label>)}
+            </div>
+          </fieldset>
+          <label className="field">Horizon
+            <select value={horizon} disabled={busy}
+              onChange={(event) => { setHorizon(event.target.value as VaultHorizon); setDraft(undefined); }}>
+              {Object.entries(vaultHorizons).map(([id, { title, days }]) => <option key={id} value={id}>{title} · {days} days</option>)}
+            </select>
+          </label>
+          <p className="muted">{tiers.filter((tier) => profile.weights[tier] > 0)
+            .map((tier) => `${products[tier].title} ${profile.weights[tier]}%`).join(" · ")}</p>
+          {smartWallet?.initialized && <label className="field">Strategy budget · Devnet USDC
+            <input inputMode="decimal" value={userBudget} placeholder={smartWallet.usdc}
+              onChange={(event) => setBudget({ owner: smartWallet.owner, value: event.target.value })} />
+          </label>}
+        </article>
+        <article className="vault-card allocation-card">
+          <div className="vault-card-heading"><h3>Allocation plan</h3><span className="network-pill">Target</span></div>
+          <div className="allocation-visual">
+            <div className="allocation-donut" aria-hidden="true" style={{ background: `conic-gradient(var(--accent) 0 ${visualExposure}%, var(--chart-purple) ${visualExposure}% 100%)` }}>
+              <div><strong>{Math.round(visualExposure)}%</strong><span>Vault</span></div>
+            </div>
+            <dl className="allocation-legend">
+              <div><dt><i className="legend-dot vault-dot" /> Prediction Vault</dt><dd>{projected ? `${projected.prediction} USDC` : `${exposure}%`}</dd></div>
+              <div><dt><i className="legend-dot idle-dot" /> Idle for lending</dt><dd>{projected ? `${projected.idle} USDC` : `${100 - exposure}%`}</dd></div>
+            </dl>
+          </div>
+          {projected === null && <p className="error" role="alert">Enter a budget within your Smart Wallet balance.</p>}
+          {destination?.state === "ready" && <p className="muted">Indicative route · {lenders[destination.lender].name}</p>}
+          <p className="muted">Preview · Mainnet vault execution pending</p>
+        </article>
+        <ScenarioChart quote={deployed ?? draft?.quote ?? sample} />
+      </div>
+      <details className="vault-card paper-controls">
+      <summary>Paper trading controls</summary>
       <div className="vault-balance-grid">
         <article className="vault-card">
           <div className="vault-card-heading"><h3><Wallet size={19} /> Paper wallet</h3><strong>{loaded ? usd(ledger.cash) : "—"}</strong></div>
@@ -124,7 +201,6 @@ export function ManagedVault({ ledger, loaded, save }: { ledger: Ledger; loaded:
         <article className="vault-card vault-run">
           <div className="vault-card-heading"><h3>Active vault cycle</h3><span className="label">{vaultProfiles[deployed.objective].title} · {vaultHorizons[deployed.horizon].days} model days</span></div>
           <Routing quote={deployed} />
-          <p className="muted">Deposits added during this cycle stay liquid for the next one. Settlement advances the demo through the selected number of model days.</p>
           <div className="vault-transfer">
             <div className="field"><label htmlFor="vault-scenario">Demo market outcome</label>
               <select id="vault-scenario" value={scenario} onChange={(event) => setScenario(event.target.value as CycleScenario)}>
@@ -139,23 +215,7 @@ export function ManagedVault({ ledger, loaded, save }: { ledger: Ledger; loaded:
         </article>
       ) : (
         <article className="vault-card vault-run">
-          <h3>Personalize allocation</h3>
-          <fieldset className="vault-objectives" disabled={busy}>
-            <legend>Investment objective</legend>
-            <div className="vault-profiles">
-              {Object.entries(vaultProfiles).map(([id, profile]) => <label key={id}>
-                <input type="radio" name="vault-objective" value={id} checked={objective === id}
-                  onChange={() => { setObjective(id as VaultProfile); setDraft(undefined); }} />
-                <span><strong>{profile.title}</strong><small>{profile.description}</small></span>
-              </label>)}
-            </div>
-          </fieldset>
           <div className="vault-transfer">
-            <div className="field"><label htmlFor="vault-horizon">Investment horizon</label>
-              <select id="vault-horizon" value={horizon} disabled={busy} onChange={(event) => { setHorizon(event.target.value as VaultHorizon); setDraft(undefined); }}>
-                {Object.entries(vaultHorizons).map(([id, { title, days }]) => <option key={id} value={id}>{title} · {days} model days</option>)}
-              </select>
-            </div>
             <button type="button" className="button outline" disabled={!loaded || busy || vault.available < MINIMUM} onClick={() => {
               setError("");
               try { setDraft({ quote: quoteVault(ledger, objective, horizon), id: crypto.randomUUID() }); }
@@ -194,6 +254,7 @@ export function ManagedVault({ ledger, loaded, save }: { ledger: Ledger; loaded:
           </dl>
         </article>}
       </div>
+      </details>
     </section>
   );
 }

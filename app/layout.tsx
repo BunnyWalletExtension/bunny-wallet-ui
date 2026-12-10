@@ -3,8 +3,8 @@ import "@fontsource-variable/geist";
 import "./styles.css";
 
 export const metadata: Metadata = {
-  title: "BunnyWallet — Managed prediction portfolios",
-  description: "Explore managed prediction market strategies and track a simulated allocation.",
+  title: "BunnyWallet — Portfolio overview",
+  description: "Connect a Smart Wallet, compare live USDC rates and plan a managed prediction allocation.",
 };
 
 export default function Layout({ children }: Readonly<{ children: React.ReactNode }>) {
