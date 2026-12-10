@@ -2,13 +2,13 @@
 
 import { useEffect, useState } from "react";
 import {
-  ArrowRight, ArrowUpRight, ChartNoAxesCombined, FlaskConical, Orbit, Rabbit, Wallet,
+  ArrowRight, ArrowUpRight, ChartNoAxesCombined, FlaskConical, Orbit, Wallet,
 } from "lucide-react";
-import { MarketDialog, StrategyDialog } from "./dialogs";
+import { StrategyDialog } from "./dialogs";
 import { PortfolioBuilder } from "./portfolio-builder";
 import { ModelLab } from "./model-lab";
 import { ManagedVault } from "./managed-vault";
-import { LiveLending } from "./live-lending";
+import { LiveLending, useLending } from "./live-lending";
 import { applyPlan } from "../lib/composer";
 import {
   activeRound, allocate, availableForProduct, cohortKey, emptyLedger, groupProducts,
@@ -17,7 +17,6 @@ import {
 } from "../lib/strategies";
 import { products } from "../lib/products";
 import type { SmartWalletSnapshot } from "../lib/smart-wallet";
-import type { LiveLending as LendingSnapshot } from "../lib/lending";
 
 const storageKey = "bunnywallet.managed-web.v1";
 const categories = ["All strategies", "Macro", "Technology"] as const;
@@ -33,17 +32,14 @@ function readLedger(): Ledger {
 }
 
 export function Website() {
+  const { address: walletAddress, rates } = useLending();
   const [ledger, setLedger] = useState<Ledger>(emptyLedger);
   const [loaded, setLoaded] = useState(false);
   const [category, setCategory] = useState<Category>("All strategies");
   const [selection, setSelection] = useState<{ strategy: Strategy; round: number }>();
-  const [markets, setMarkets] = useState(false);
   const [builder, setBuilder] = useState(false);
   const [lab, setLab] = useState(false);
-  const [walletPicker, setWalletPicker] = useState(false);
-  const [walletAddress, setWalletAddress] = useState("");
   const [smartWallet, setSmartWallet] = useState<SmartWalletSnapshot>();
-  const [rates, setRates] = useState<LendingSnapshot["rates"]>();
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
 
@@ -73,31 +69,13 @@ export function Website() {
   const showing = strategies.filter((item) => category === "All strategies" || item.category === category);
   return (
     <>
-      <a className="skip-link" href="#main">Skip to content</a>
-      <header className="site-header" id="top">
-        <a className="wordmark" href="#top" aria-label="BunnyWallet home">
-          <span className="brand-mark"><Rabbit size={25} strokeWidth={1.8} /></span>BunnyWallet
-        </a>
-        <nav className="main-nav" aria-label="Main navigation">
-          <a href="#lending">Wallet</a>
-          <a href="#vault">Vault</a>
-          <button type="button" onClick={() => setMarkets(true)}>Markets</button>
-          <a href="#portfolio">Portfolio</a>
-        </nav>
-        {walletAddress ? <a href="#lending" className="button header-action">
-          {walletAddress.slice(0, 4)}…{walletAddress.slice(-4)} <Wallet size={16} />
-        </a> : <button type="button" className="button header-action" onClick={() => setWalletPicker(true)}>
-          Connect wallet <Wallet size={16} />
-        </button>}
-      </header>
-
       <main id="main">
         <section className="content-section dashboard-intro" aria-labelledby="hero-title">
           <div><h1 id="hero-title">Portfolio overview</h1><p>Smart Wallet, managed prediction vaults and USDC yield.</p></div>
           <button type="button" className="button outline" onClick={() => setLab(true)}><FlaskConical size={16} /> Model Lab</button>
         </section>
 
-        <LiveLending choosing={walletPicker} choose={setWalletPicker} onAddress={setWalletAddress} onSmartWallet={setSmartWallet} onRates={setRates} />
+        <LiveLending onSmartWallet={setSmartWallet} />
         <ManagedVault ledger={ledger} loaded={loaded} save={save} rates={rates} smartWallet={smartWallet?.owner === walletAddress ? smartWallet : undefined} />
 
         <section className="content-section strategy-section" id="strategies" aria-labelledby="strategy-title">
@@ -155,11 +133,6 @@ export function Website() {
         </section>
       </main>
 
-      <footer className="site-footer">
-        <a className="wordmark" href="#top"><span className="brand-mark"><Rabbit size={23} strokeWidth={1.8} /></span>BunnyWallet</a>
-        <a href="#top">Back to top <ArrowUpRight size={15} /></a>
-      </footer>
-
       {selection && <StrategyDialog strategy={selection.strategy} round={selection.round}
         available={(product) => loaded ? availableForProduct(ledger, selection.strategy.id, product) : 0}
         settled={ledger.outcomes[cohortKey(selection.strategy.id, selection.round)] !== undefined} close={() => setSelection(undefined)}
@@ -170,7 +143,6 @@ export function Website() {
           setNotice(`${usd(amount)} allocated to ${selected.name} · ${products[product].title}.`);
           requestAnimationFrame(() => document.getElementById("portfolio")?.scrollIntoView());
         }} />}
-      {markets && <MarketDialog close={() => setMarkets(false)} />}
       {lab && <ModelLab close={() => setLab(false)} />}
       {builder && <PortfolioBuilder ledger={ledger} close={() => setBuilder(false)} confirm={async (plan, id) => {
         await save((current) => applyPlan(current, plan, id, Date.now()));

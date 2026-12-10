@@ -272,6 +272,7 @@ body {
 .site-header { height: 72px; padding-inline: var(--gutter); margin: 0; border-bottom: 1px solid var(--rule); }
 .brand-mark { color: #161c17; background: var(--accent); border-radius: 11px; }
 .main-nav a:hover, .main-nav button:hover { color: var(--accent); }
+.main-nav a[aria-current="page"] { color: var(--ink); font-weight: 650; }
 .header-action, .button.dark { color: #172013; background: var(--accent); }
 .header-action:hover, .button.dark:hover:not(:disabled) { color: #172013; background: #e7ffad; }
 .button { border-radius: 9px; }
@@ -322,10 +323,10 @@ body {
 .rate-axis, .lending-total { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .lending-total { padding-top: 10px; border-top: 1px solid var(--rule); margin-top: 2px; }
 .lending-total strong { color: var(--ink); }
-.lending-positions, .paper-controls { margin-top: 12px; }
-.lending-positions summary, .paper-controls summary { cursor: pointer; font-size: 14px; font-weight: 640; }
-.lending-positions > .wallet-overview { margin-top: 12px; }
-.lending-positions[open] > summary, .paper-controls[open] > summary { margin-bottom: 13px; }
+.lending-overview-link { justify-self: start; }
+.paper-controls { margin-top: 12px; }
+.paper-controls summary { cursor: pointer; font-size: 14px; font-weight: 640; }
+.paper-controls[open] > summary { margin-bottom: 13px; }
 .position-route { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--rule); }
 .position-route small { display: block; color: var(--muted); }
 .lending-receipt { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 13px; }

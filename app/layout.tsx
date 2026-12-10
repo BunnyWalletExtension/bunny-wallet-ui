@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import "@fontsource-variable/geist";
 import "./styles.css";
+import { LendingProvider } from "../components/live-lending";
+import { SiteShell } from "../components/site-shell";
 
 export const metadata: Metadata = {
   title: "BunnyWallet — Portfolio overview",
@@ -8,5 +10,5 @@ export const metadata: Metadata = {
 };
 
 export default function Layout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="en"><body>{children}</body></html>;
+  return <html lang="en"><body><LendingProvider><SiteShell>{children}</SiteShell></LendingProvider></body></html>;
 }

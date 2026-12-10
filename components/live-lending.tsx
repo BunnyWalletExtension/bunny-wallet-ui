@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import Link from "next/link";
 import { ArrowDownToLine, ArrowRight, ArrowUpRight, Coins, Copy, RefreshCw, Wallet as WalletIcon } from "lucide-react";
 import { getWallets } from "@wallet-standard/app";
 import { StandardConnect, StandardDisconnect, StandardEvents, type StandardConnectFeature,
@@ -42,11 +43,8 @@ async function lendingRequest<T>(query = "", init?: RequestInit): Promise<T> {
   return data as T;
 }
 
-export function LiveLending({ choosing, choose, onAddress, onSmartWallet, onRates }: {
-  choosing: boolean; choose: (open: boolean) => void; onAddress: (address: string) => void;
-  onSmartWallet: (snapshot: SmartWalletSnapshot | undefined) => void;
-  onRates: (rates: Snapshot["rates"] | undefined) => void;
-}) {
+function useLendingController() {
+  const [choosing, choose] = useState(false);
   const [wallets, setWallets] = useState<readonly Wallet[]>([]);
   const [connected, setConnected] = useState<Connected>();
   const session = useRef<Connected>(undefined);
@@ -76,7 +74,6 @@ export function LiveLending({ choosing, choose, onAddress, onSmartWallet, onRate
   }, []);
 
   useEffect(() => {
-    onAddress(address);
     setShowReserve(false);
     setCopied(false);
     if (!address) return;
@@ -84,11 +81,7 @@ export function LiveLending({ choosing, choose, onAddress, onSmartWallet, onRate
     try { value = localStorage.getItem(reserveKey(address)) ?? "0"; }
     catch { /* The reserve still works for this session when storage is unavailable. */ }
     setReserve({ owner: address, value: reserveUnits(value) === null ? "0" : value });
-  }, [address, onAddress]);
-
-  useEffect(() => {
-    onRates(snapshot?.rates);
-  }, [snapshot?.rates, onRates]);
+  }, [address]);
 
   useEffect(() => {
     const wallet = connected?.wallet;
@@ -251,134 +244,207 @@ export function LiveLending({ choosing, choose, onAddress, onSmartWallet, onRate
   }
 
   const rates = snapshot?.rates;
-  const scale = Math.max(.04, rates?.jupiter?.baseRate ?? 0, rates?.kamino?.baseRate ?? 0);
   const active = plan?.state === "ready" ? plan : null;
-  const ordered = [...providers].sort((first, second) => (rates?.[second]?.baseRate ?? -1) - (rates?.[first]?.baseRate ?? -1));
-  const positionsKnown = positions?.jupiter && positions?.kamino;
-  const supply = positionsKnown ? Number(positions.jupiter?.usdc) + Number(positions.kamino?.usdc) : null;
+  const supply = positions?.jupiter && positions.kamino ? Number(positions.jupiter.usdc) + Number(positions.kamino.usdc) : null;
 
-  return (
-    <section className="content-section strategy-section live-lending" id="lending" aria-labelledby="smart-wallet-title">
-      <div className="lending-grid">
-        <SmartWalletCard key={address} owner={address} connect={() => choose(true)} sign={signSmart} onSnapshot={onSmartWallet} />
-        <article className="vault-card rates-card">
-          <div className="vault-card-heading">
-            <h2>Lending rates</h2>
-            <button type="button" className="icon-button" title="Refresh lending data" aria-label="Refresh lending data"
-              onClick={() => refresh((value) => value + 1)}><RefreshCw size={16} /></button>
+  function openWallet() {
+    setWalletError("");
+    choose(true);
+  }
+
+  function closeWallet() {
+    if (!busy.current) choose(false);
+  }
+
+  function changeReserve(value: string) {
+    setReserve({ owner: address, value });
+    if (reserveUnits(value) !== null) {
+      try { localStorage.setItem(reserveKey(address), value); }
+      catch { /* Use the reserve for this session. */ }
+    }
+  }
+
+  async function copyAddress() {
+    try { await navigator.clipboard.writeText(address); setCopied(true); }
+    catch { setError("Could not copy the wallet address."); }
+  }
+
+  function openWithdrawal(lender: Lender) {
+    setWithdraw(lender);
+    setWithdrawAmount("");
+    setError("");
+  }
+
+  return {
+    address, connected, openWallet, closeWallet, connect, disconnect, choosing, wallets, walletError,
+    available, active, positions, rates, supply, working, pending, error, receipt, lookupError, plan,
+    walletReserve, showReserve, setShowReserve, changeReserve, copied, copyAddress,
+    withdraw, setWithdraw, withdrawAmount, setWithdrawAmount, openWithdrawal, submitWithdrawal, signSmart,
+    refreshRates: () => refresh((previous) => previous + 1),
+    lendIdle: () => active && void sign({ lender: active.lender, amount: active.amount, address }, "lend-idle", active),
+    retryReceipt: () => receipt && setReceipt({ ...receipt }),
+    dismissReceipt: () => setReceipt(undefined),
+  };
+}
+
+const LendingContext = createContext<ReturnType<typeof useLendingController> | null>(null);
+
+export function useLending() {
+  const current = useContext(LendingContext);
+  if (!current) throw new Error("The lending provider is missing.");
+  return current;
+}
+
+export function LendingProvider({ children }: { children: ReactNode }) {
+  const lending = useLendingController();
+  const { choosing, closeWallet, wallets, working, connect, walletError } = lending;
+  return <LendingContext.Provider value={lending}>
+    {children}
+    {choosing && <Modal title="Connect a Solana wallet" close={closeWallet}>
+      {wallets.length ? <div className="lending-wallet-list">{wallets.map((wallet, index) => <button
+        type="button" className="button outline" key={`${wallet.name}-${index}`} disabled={Boolean(working)}
+        onClick={() => void connect(wallet)}>{wallet.name}<ArrowUpRight size={16} /></button>)}</div> :
+        <p className="modal-intro">Enable a Wallet Standard compatible Solana wallet in your browser.</p>}
+      {working && <p role="status">{working}</p>}
+      {walletError && <p role="alert" className="error">{walletError}</p>}
+    </Modal>}
+  </LendingContext.Provider>;
+}
+
+export { displayUsdc, percent };
+
+export function LendingRates({ dashboard = false }: { dashboard?: boolean }) {
+  const { rates, supply, refreshRates, lookupError } = useLending();
+  const scale = Math.max(.04, rates?.jupiter?.baseRate ?? 0, rates?.kamino?.baseRate ?? 0);
+  const ordered = [...providers].sort((first, second) => (rates?.[second]?.baseRate ?? -1) - (rates?.[first]?.baseRate ?? -1));
+  return <article className="vault-card rates-card">
+    <div className="vault-card-heading">
+      <h2>{dashboard ? "Lending rates" : "Supply markets"}</h2>
+      <button type="button" className="icon-button" title="Refresh lending data" aria-label="Refresh lending data"
+        onClick={refreshRates}><RefreshCw size={16} aria-hidden="true" /></button>
+    </div>
+    <p className="muted">Current base rates · annualized</p>
+    <div className="rate-chart" aria-label="Current annualized lending rates">
+      {ordered.map((id) => {
+        const rate = rates?.[id];
+        return <div className="rate-series" key={id}>
+          <div className="rate-heading">
+            <a href={lenders[id].url} target="_blank" rel="noreferrer">{lenders[id].name} <ArrowUpRight size={13} aria-hidden="true" /></a>
+            <strong>{rate ? percent.format(rate.baseRate) : "—"}</strong>
           </div>
-          <p className="muted">Current base rates · annualized</p>
-          <div className="rate-chart" aria-label="Current annualized lending rates">
-            {ordered.map((id) => {
-              const rate = rates?.[id];
-              return <div className="rate-series" key={id}>
-                <div className="rate-heading">
-                  <a href={lenders[id].url} target="_blank" rel="noreferrer">{lenders[id].name} <ArrowUpRight size={13} /></a>
-                  <strong>{rate ? percent.format(rate.baseRate) : "—"}</strong>
-                </div>
-                <div className="rate-track" aria-hidden="true"><span data-lender={id}
-                  style={{ width: rate ? `${rate.baseRate / scale * 100}%` : "0%" }} /></div>
-              </div>;
-            })}
-            <div className="rate-axis" aria-hidden="true"><span>0%</span><span>{percent.format(scale / 2)}</span><span>{percent.format(scale)}</span></div>
-          </div>
-          <div className="lending-total">
-            <span>External wallet lent</span><strong>{supply === null ? "—" : `${displayUsdc(String(supply))} USDC`}</strong>
-          </div>
-        </article>
+          {!dashboard && <small className="muted">{lenders[id].pool}</small>}
+          <div className="rate-track" aria-hidden="true"><span data-lender={id}
+            style={{ width: rate ? `${rate.baseRate / scale * 100}%` : "0%" }} /></div>
+        </div>;
+      })}
+      <div className="rate-axis" aria-hidden="true"><span>0%</span><span>{percent.format(scale / 2)}</span><span>{percent.format(scale)}</span></div>
+    </div>
+    {lookupError && <p className="muted" role="status">Rates are temporarily unavailable.</p>}
+    {dashboard && <div className="lending-total">
+      <span>External wallet lent</span><strong>{supply === null ? "—" : `${displayUsdc(String(supply))} USDC`}</strong>
+    </div>}
+    {dashboard && <Link className="button outline lending-overview-link" href="/lending">Open lending <ArrowUpRight size={15} aria-hidden="true" /></Link>}
+  </article>;
+}
+
+export function LiveLending({ onSmartWallet }: {
+  onSmartWallet: (snapshot: SmartWalletSnapshot | undefined) => void;
+}) {
+  const { address, openWallet, signSmart } = useLending();
+  return <section className="content-section strategy-section live-lending" id="lending" aria-labelledby="smart-wallet-title">
+    <div className="lending-grid">
+      <SmartWalletCard key={address} owner={address} connect={openWallet} sign={signSmart} onSnapshot={onSmartWallet} />
+      <LendingRates dashboard />
+    </div>
+  </section>;
+}
+
+export function LendingActions() {
+  const { connected, address, available, active, walletReserve, showReserve, setShowReserve,
+    changeReserve, copyAddress, copied, working, pending, openWallet, lookupError, plan, lendIdle } = useLending();
+  return <article className="vault-card wallet-overview lending-action-card">
+    <div className="vault-card-heading">
+      <h2 id="lend-action-title"><WalletIcon size={19} aria-hidden="true" /> Auto lending</h2>
+      <span className="network-pill"><i /> Mainnet</span>
+    </div>
+    <div className="wallet-balance">
+      <strong>{available == null ? "—" : displayUsdc(available)}</strong><small>USDC available</small>
+    </div>
+    {connected ? <>
+      <div className="wallet-identity">
+        <span title={address}>{connected.wallet.name} · {shortened(address)}</span>
+        <button type="button" className="button plain address-action" aria-label="Copy wallet address"
+          onClick={() => void copyAddress()}><Copy size={15} aria-hidden="true" /> {copied ? "Copied" : "Copy"}</button>
       </div>
-      {connected && <details className="lending-positions vault-card">
-        <summary>Direct lending from external wallet</summary>
-        <p className="muted">Mainnet · separate from your Devnet Smart Wallet</p>
-        <article className="vault-card wallet-overview">
-          <div className="vault-card-heading">
-            <h2 id="connected-wallet-title"><WalletIcon size={19} /> External wallet</h2>
-            <span className="network-pill"><i /> Solana Mainnet</span>
-          </div>
-          <div className="wallet-balance">
-            <strong>{available == null ? "—" : displayUsdc(available)}</strong><small>USDC</small>
-          </div>
-          {connected ? <>
-            <div className="wallet-identity">
-              <span title={address}>{connected.wallet.name} · {shortened(address)}</span>
-              <button type="button" className="button plain address-action" aria-label="Copy wallet address" onClick={async () => {
-                try { await navigator.clipboard.writeText(address); setCopied(true); }
-                catch { setError("Could not copy the wallet address."); }
-              }}><Copy size={15} aria-hidden="true" /> {copied ? "Copied" : "Copy"}</button>
-            </div>
-            <div className="auto-lending-plan">
-              <div className="route-line">
-                <span><Coins size={15} /> Auto route</span>
-                <strong>{active ? `${displayUsdc(active.amount)} USDC → ${lenders[active.lender].name}` : "—"}</strong>
-              </div>
-              <div className="route-line">
-                <span>Keep in wallet</span>
-                <button type="button" className="button plain reserve-action" aria-expanded={showReserve}
-                  aria-controls="wallet-reserve-control" onClick={() => setShowReserve(!showReserve)}>
-                  {walletReserve === null ? "—" : `${walletReserve || "0"} USDC`} <small>Edit</small>
-                </button>
-              </div>
-              {showReserve && <label className="field" id="wallet-reserve-control">Wallet reserve in USDC
-                <input inputMode="decimal" disabled={Boolean(working)} value={walletReserve ?? "0"} onChange={(event) => {
-                  const value = event.target.value;
-                  setReserve({ owner: address, value });
-                  if (reserveUnits(value) !== null) {
-                    try { localStorage.setItem(reserveKey(address), value); }
-                    catch { /* Use the reserve for this session. */ }
-                  }
-                }} />
-              </label>}
-            </div>
-            {active ? <button type="button" className="button dark earn-action" disabled={Boolean(working) || pending}
-              onClick={() => void sign({ lender: active.lender, amount: active.amount, address }, "lend-idle", active)}>
-              {working || "Lend idle USDC"} <ArrowRight size={17} />
-            </button> : <p className="muted" role="status">{lookupError ? "Wallet data unavailable." :
-              plan && plan.state !== "ready" ? idleMessages[plan.state] : "Reading wallet balance…"}</p>}
-          </> : <>
-            <p className="muted">Connect to see your USDC balance.</p>
-            <button type="button" className="button dark earn-action" onClick={() => { setWalletError(""); choose(true); }}>
-              Connect wallet <ArrowRight size={17} />
-            </button>
-          </>}
-        </article>
-      </details>}
-      {connected && <details className="lending-positions vault-card">
-        <summary>Lending positions</summary>
-        {providers.map((id) => {
-          const position = positions?.[id];
-          const availableToWithdraw = Number(position?.usdc ?? 0) > 0 && Number(position?.stakedShares ?? 0) === 0;
-          return <div className="position-route" key={id}>
-            <div><strong>{lenders[id].name}</strong><small>{lenders[id].pool}</small></div>
-            <span>{position ? `${displayUsdc(position.usdc)} USDC` : "—"}</span>
-            {availableToWithdraw && <button type="button" className="button outline" disabled={Boolean(working) || pending}
-              onClick={() => { setWithdraw(id); setWithdrawAmount(""); setError(""); }}><ArrowDownToLine size={15} /> Withdraw</button>}
-          </div>;
-        })}
-        {withdraw && <form className="withdraw-form" onSubmit={(event) => { event.preventDefault(); submitWithdrawal(withdraw); }}>
-          {withdraw === "jupiter" ? <label className="field">USDC to withdraw
-            <input autoComplete="off" inputMode="decimal" value={withdrawAmount} disabled={Boolean(working)}
-              onChange={(event) => setWithdrawAmount(event.target.value)} required />
-          </label> : <span>Redeem all wallet-held Kamino shares</span>}
-          <button type="button" className="button plain" disabled={Boolean(working)} onClick={() => setWithdraw(undefined)}>Cancel</button>
-          <button className="button dark" disabled={Boolean(working) || pending}>{working || "Sign withdrawal"}</button>
-        </form>}
-        <button type="button" className="button plain disconnect-action" disabled={Boolean(working)} onClick={() => void disconnect()}>Disconnect wallet</button>
-      </details>}
-      {error && <p className="error" role="alert">{error}</p>}
-      {receipt && <div className="lending-receipt" role="status">
-        <span>{receipt.state === "confirmed" ? "Confirmed on Solana" : receipt.state === "failed" ? "Transaction failed on Solana" : "Awaiting confirmation"}</span>
-        <a href={`https://explorer.solana.com/tx/${receipt.signature}`} target="_blank" rel="noreferrer">View transaction <ArrowUpRight size={14} /></a>
-        {pending ? <button type="button" className="button plain" onClick={() => setReceipt({ ...receipt })}>Check status</button> :
-          <button type="button" className="button plain" onClick={() => setReceipt(undefined)}>Dismiss</button>}
-      </div>}
-      {choosing && <Modal title="Connect a Solana wallet" close={() => { if (!busy.current) choose(false); }}>
-        {wallets.length ? <div className="lending-wallet-list">{wallets.map((wallet, index) => <button
-          type="button" className="button outline" key={`${wallet.name}-${index}`} disabled={Boolean(working)}
-          onClick={() => void connect(wallet)}>{wallet.name}<ArrowUpRight size={16} /></button>)}</div> :
-          <p className="modal-intro">Open this page in a Wallet Standard compatible Solana wallet browser, or enable a compatible wallet extension.</p>}
-        {working && <p role="status">{working}</p>}
-        {walletError && <p role="alert" className="error">{walletError}</p>}
-      </Modal>}
-    </section>
-  );
+      <div className="auto-lending-plan">
+        <div className="route-line">
+          <span><Coins size={15} aria-hidden="true" /> Auto route</span>
+          <strong>{active ? `${displayUsdc(active.amount)} USDC → ${lenders[active.lender].name}` : "—"}</strong>
+        </div>
+        <div className="route-line">
+          <span>Keep in wallet</span>
+          <button type="button" className="button plain reserve-action" aria-expanded={showReserve}
+            aria-controls={showReserve ? "wallet-reserve-control" : undefined} onClick={() => setShowReserve(!showReserve)}>
+            {walletReserve === null ? "—" : `${walletReserve || "0"} USDC`} <small>Edit</small>
+          </button>
+        </div>
+        {showReserve && <label className="field" id="wallet-reserve-control">Wallet reserve in USDC
+          <input inputMode="decimal" disabled={Boolean(working)} value={walletReserve ?? "0"}
+            onChange={(event) => changeReserve(event.target.value)} />
+        </label>}
+      </div>
+      {active ? <button type="button" className="button dark earn-action" disabled={Boolean(working) || pending} onClick={lendIdle}>
+        {working || "Lend idle USDC"} <ArrowRight size={17} aria-hidden="true" />
+      </button> : <p className="muted" role="status">{lookupError || plan?.state === "balanceUnavailable" ? "Wallet balance unavailable." :
+        plan && plan.state !== "ready" ? idleMessages[plan.state] : "Reading wallet balance…"}</p>}
+    </> : <>
+      <p className="muted">Connect your Mainnet wallet to enable automatic routing.</p>
+      <button type="button" className="button dark earn-action" onClick={openWallet}>Connect wallet <ArrowRight size={17} aria-hidden="true" /></button>
+    </>}
+    <p className="muted funding-source">Source · External wallet</p>
+  </article>;
+}
+
+export function LendingPositions() {
+  const { positions, connected, working, pending, withdraw, setWithdraw,
+    withdrawAmount, setWithdrawAmount, submitWithdrawal, openWithdrawal, disconnect } = useLending();
+  return <article className="vault-card lending-portfolio" aria-labelledby="lending-positions-title">
+    <div className="vault-card-heading"><h2 id="lending-positions-title">Your positions</h2>
+      {connected && <button type="button" className="button plain disconnect-action" disabled={Boolean(working)}
+        onClick={() => void disconnect()}>Disconnect wallet</button>}
+    </div>
+    {!connected ? <p className="muted">Connect to see your deposits and withdrawals.</p> : providers.map((id) => {
+      const position = positions?.[id];
+      const canWithdraw = Number(position?.usdc ?? 0) > 0 && Number(position?.stakedShares ?? 0) === 0;
+      return <div className="position-route" key={id}>
+        <div><strong>{lenders[id].name}</strong><small>{lenders[id].pool}</small></div>
+        <span>{position ? `${displayUsdc(position.usdc)} USDC` : "—"}</span>
+        {canWithdraw && <button type="button" className="button outline" disabled={Boolean(working) || pending}
+          aria-label={`Withdraw from ${lenders[id].name}`} onClick={() => openWithdrawal(id)}>
+          <ArrowDownToLine size={15} aria-hidden="true" /> Withdraw
+        </button>}
+      </div>;
+    })}
+    {connected && withdraw && <form className="withdraw-form" onSubmit={(event) => { event.preventDefault(); submitWithdrawal(withdraw); }}>
+      {withdraw === "jupiter" ? <label className="field">USDC to withdraw
+        <input autoComplete="off" inputMode="decimal" value={withdrawAmount} disabled={Boolean(working)}
+          onChange={(event) => setWithdrawAmount(event.target.value)} required />
+      </label> : <span>Redeem all wallet-held Kamino shares</span>}
+      <button type="button" className="button plain" disabled={Boolean(working)} onClick={() => setWithdraw(undefined)}>Cancel</button>
+      <button className="button dark" disabled={Boolean(working) || pending}>{working || "Sign withdrawal"}</button>
+    </form>}
+  </article>;
+}
+
+export function LendingFeedback() {
+  const { error, receipt, pending, retryReceipt, dismissReceipt } = useLending();
+  return <>
+    {error && <p className="error" role="alert">{error}</p>}
+    {receipt && <div className="lending-receipt" role="status">
+      <span>{receipt.state === "confirmed" ? "Confirmed on Solana" : receipt.state === "failed" ? "Transaction failed on Solana" : "Awaiting confirmation"}</span>
+      <a href={`https://explorer.solana.com/tx/${receipt.signature}`} target="_blank" rel="noreferrer">View transaction <ArrowUpRight size={14} aria-hidden="true" /></a>
+      {pending ? <button type="button" className="button plain" onClick={retryReceipt}>Check status</button> :
+        <button type="button" className="button plain" onClick={dismissReceipt}>Dismiss</button>}
+    </div>}
+  </>;
 }

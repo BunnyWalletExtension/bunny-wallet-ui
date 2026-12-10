@@ -89,7 +89,9 @@ Ví dụ mô phỏng, một kỳ nhận 1.000 USDC và nhà đầu tư góp 100 
 
 Dashboard hiển thị mức lãi cơ sở từ Jupiter Lend USDC Earn và Kamino Earn Steakhouse USDC. Phần so sánh loại trừ ưu đãi. Lãi suất thay đổi theo giao thức.
 
-Trong **Direct lending from external wallet**, hệ thống tính USDC có thể gửi sau khi trừ mức giữ lại trong ví, rồi chọn giao thức có lãi cơ sở cao nhất trong các báo giá còn hiệu lực và tương thích với ví. Khi bấm **Lend idle USDC**, máy chủ đọc lại số dư và tính lại lộ trình trước khi dựng giao dịch chưa ký. Ví ký và phát lệnh. Mục **Lending positions** giữ thao tác rút Jupiter theo số tiền hoặc rút toàn bộ cổ phần Kamino đang giữ trong ví. Với cổ phần Kamino đã stake, dùng giao diện Kamino.
+Mở trang **Lending** ở `/lending`. Mục **Auto lending** tính USDC có thể gửi sau khi trừ mức giữ lại trong ví, rồi chọn giao thức có lãi cơ sở cao nhất trong các báo giá còn hiệu lực và tương thích với ví. Khi bấm **Lend idle USDC**, máy chủ đọc lại số dư và tính lại lộ trình trước khi dựng giao dịch chưa ký. Ví ký và phát lệnh. Mục **Your positions** giữ thao tác rút Jupiter theo số tiền hoặc rút toàn bộ cổ phần Kamino đang giữ trong ví. Với cổ phần Kamino đã stake, dùng giao diện Kamino.
+
+Biểu đồ **Interest estimate** dùng lãi suất cơ sở tại thời điểm xem và phép tính lãi đơn cho 30 ngày, 90 ngày hoặc một năm. Khi chưa có lộ trình từ ví, biểu đồ dùng số tiền ví dụ 1.000 USDC.
 
 `SOLANA_MAINNET_RPC_URL` có thể trỏ tới RPC Mainnet riêng nếu cần hạn mức cao hơn RPC mặc định. `JUPITER_API_KEY` là khóa máy chủ tùy chọn cho API Jupiter. Sau khi kết nối, máy chủ dùng địa chỉ công khai để đọc vị thế trên cả hai giao thức. Chữ ký giao dịch luôn do ví cấp.
 
