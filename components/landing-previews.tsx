@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { lenders, providers, type LiveLending } from "../lib/lending";
 import { products, tiers } from "../lib/products";
 import { vaultProfiles, type VaultProfile } from "../lib/vault";
@@ -14,7 +14,7 @@ export function RiskPreview() {
   const profile = vaultProfiles[objective];
   const exposure = profile.maxExposure;
 
-  return <div className="product-preview risk-preview">
+  return <div className="product-preview risk-preview" data-landing-reveal>
     <fieldset>
       <legend>Investment objective</legend>
       <div className="preview-objectives">
@@ -27,8 +27,8 @@ export function RiskPreview() {
     </fieldset>
     <div className="preview-split">
       <div className="preview-donut" aria-hidden="true"
-        style={{ background: `conic-gradient(var(--glacier) 0 ${exposure}%, #9180ef ${exposure}% 100%)` }}>
-        <span>{exposure}%</span>
+        style={{ "--risk-exposure": `${exposure}%` } as CSSProperties}>
+        <span key={exposure}>{exposure}%</span>
       </div>
       <dl className="preview-legend" aria-live="polite">
         <div><dt><i /> Prediction Vault</dt><dd>{exposure}%</dd></div>
@@ -72,7 +72,7 @@ export function YieldPreview() {
   const scale = Math.max(.04, ...providers.map((id) => rates?.[id]?.baseRate ?? 0));
   const anyRate = providers.some((id) => rates?.[id]);
 
-  return <div className="product-preview yield-preview" aria-label="USDC lending rates">
+  return <div className="product-preview yield-preview" aria-label="USDC lending rates" data-landing-reveal>
     <div className="yield-preview-heading">
       <strong>USDC supply rates</strong>
       <small>{anyRate ? "Mainnet · annualized" : failed || rates ? "Rates unavailable" : "Loading rates"}</small>
@@ -82,7 +82,7 @@ export function YieldPreview() {
       return <div className="preview-rate" key={id}>
         <div><span>{lenders[id].name}</span><strong>{rate ? percent.format(rate.baseRate) : "—"}</strong></div>
         <div className="rate-track" aria-hidden="true"><span data-lender={id}
-          style={{ width: rate ? `${rate.baseRate / scale * 100}%` : "0%" }} /></div>
+          style={{ "--rate-scale": rate ? rate.baseRate / scale : 0 } as CSSProperties} /></div>
       </div>;
     })}
   </div>;
