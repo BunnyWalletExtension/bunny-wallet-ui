@@ -280,20 +280,15 @@ body {
 .button.outline:hover, .button.plain:hover { background: var(--surface-raised); }
 .content-section { max-width: 1440px; padding-inline: var(--gutter); }
 .strategy-section, .portfolio-section { padding-block: 32px; }
-.dashboard-intro { display: flex; align-items: end; justify-content: space-between; gap: 16px; padding-top: clamp(30px, 5vw, 66px); padding-bottom: 22px; }
-.dashboard-intro h1 { font-size: clamp(33px, 5vw, 66px); font-weight: 630; letter-spacing: -.073em; line-height: 1.04; }
-.dashboard-intro p { margin-top: 8px; color: var(--muted); font-size: 15px; }
+.dashboard-intro { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding-block: clamp(21px, 3vw, 38px) 18px; }
+.dashboard-intro h1 { font-size: clamp(29px, 3.4vw, 44px); font-weight: 650; letter-spacing: -.055em; line-height: 1.12; }
+.dashboard-intro p { margin-top: 5px; color: var(--muted); font-size: 14px; }
 .section-heading { display: flex; gap: 12px; align-items: center; margin-bottom: 16px; }
 .section-heading h2 { font-size: clamp(27px, 3vw, 39px); font-weight: 640; }
-.live-lending { padding-block: 0 14px; }
 .vault-card, .position, .form-panel { color: var(--ink); border-color: var(--rule); background: var(--surface); border-radius: 15px; }
 .vault-card { padding: clamp(15px, 2.1vw, 27px); }
 .lending-grid { display: grid; grid-template-columns: 1.16fr 1fr; gap: 14px; }
 .wallet-overview { gap: 14px; }
-.smart-wallet {
-  min-height: 300px;
-  background: radial-gradient(ellipse 65% 130% at 90% -10%, #35324b, transparent 70%), var(--surface);
-}
 .wallet-overview h2, .rates-card h2 { display: inline-flex; gap: 8px; align-items: center; font-size: 18px; letter-spacing: -.04em; }
 .network-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; width: fit-content; border-radius: 99px; border: 1px solid var(--rule); color: #d4d7e0; font-size: 11px; line-height: 1.35; font-weight: 650; white-space: nowrap; }
 .network-pill i { width: 6px; height: 6px; border-radius: 50%; background: var(--chart-teal); }
@@ -303,7 +298,7 @@ body {
 .wallet-balance strong { font-size: clamp(36px, 7vw, 62px); line-height: 1; font-weight: 620; letter-spacing: -.065em; overflow-wrap: anywhere; min-width: 0; }
 .wallet-balance small { font-size: 14px; color: var(--muted); }
 .earn-action, .disconnect-action { justify-self: start; }
-.wallet-identity, .route-line, .rate-heading, .rate-axis, .lending-total { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.wallet-identity, .route-line, .rate-heading, .rate-axis { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .wallet-identity, .route-line { color: var(--muted); min-width: 0; font-size: 13px; }
 .route-line > strong { color: var(--ink); text-align: right; }
 .route-line > span, .rate-heading a, .lending-receipt a { display: inline-flex; align-items: center; gap: 5px; }
@@ -315,15 +310,14 @@ body {
 .rate-chart, .rate-series { display: grid; gap: 6px; }
 .rate-chart { gap: 12px; margin-top: 4px; }
 .rate-heading { font-size: 14px; }
-.rate-heading strong, .lending-total strong { font-variant-numeric: tabular-nums; font-weight: 650; }
+.rate-heading strong { font-variant-numeric: tabular-nums; font-weight: 650; }
 .rate-heading a:hover { color: var(--accent); }
 .rate-track { height: 11px; overflow: hidden; border-radius: 4px; background: #2d3040; }
 .rate-track span { display: block; height: 100%; border-radius: 4px; background: var(--chart-purple); }
 .rate-track span[data-lender="jupiter"] { background: var(--chart-teal); }
-.rate-axis, .lending-total { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-.lending-total { padding-top: 10px; border-top: 1px solid var(--rule); margin-top: 2px; }
-.lending-total strong { color: var(--ink); }
-.lending-overview-link { justify-self: start; }
+.rate-axis { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.lending-overview-link { display: inline-flex; min-height: 44px; align-items: center; gap: 6px; justify-self: start; color: var(--blue); font-size: 13px; font-weight: 620; }
+.lending-overview-link:hover { text-decoration: underline; text-underline-offset: 4px; }
 .paper-controls { margin-top: 12px; }
 .paper-controls summary { cursor: pointer; font-size: 14px; font-weight: 640; }
 .paper-controls[open] > summary { margin-bottom: 13px; }
@@ -379,7 +373,7 @@ body {
   .dashboard-intro { align-items: start; }
   .dashboard-intro > button { padding-inline: 10px; min-height: 44px; }
   .lending-grid, .vault-insights { grid-template-columns: 1fr; }
-  .smart-wallet, .vault-insights > article { min-height: 0; }
+  .vault-insights > article { min-height: 0; }
   .section-heading { flex-wrap: wrap; }
 }
 @media (max-width: 420px) {
@@ -388,4 +382,54 @@ body {
   .smart-funding > button { grid-column: 1 / -1; }
   .position-route { grid-template-columns: minmax(0, 1fr) auto; }
   .position-route > button { grid-column: 1 / -1; justify-self: start; }
+}
+.basket-draft-form, .basket-draft-result { margin-top: 12px; }
+.basket-draft-settings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.basket-draft-settings select { width: 100%; }
+.basket-draft-form input, .basket-draft-form select, .basket-draft-form .button,
+.basket-draft-result .button { min-height: 44px; }
+.basket-draft-result { display: grid; gap: 7px; }
+.basket-draft-result > .button { justify-self: start; }
+.basket-draft-result .allocation-line strong { overflow-wrap: anywhere; }
+
+/* Capital workspace */
+.site-shell { --accent: #d7fa89; min-height: 100dvh; }
+.site-shell .site-header, .site-shell .site-footer { background: var(--paper); }
+.site-shell .main-nav { gap: clamp(9px, 2vw, 26px); }
+.site-shell .main-nav a[aria-current="page"] { color: var(--accent); }
+.dashboard-intro > .button { flex: none; }
+.lending-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.capital-actions { padding-block: 22px 14px; align-items: start; }
+.wallet-panel { display: grid; gap: 4px; min-width: 0; }
+.wallet-panel > .lending-overview-link { margin-inline-start: 4px; }
+.capital-actions .wallet-balance strong { font-size: clamp(32px, 4vw, 46px); }
+.capital-preview h3, .basket-overview h2 { font-size: 18px; letter-spacing: -.03em; }
+.basket-overview .underlying { margin: 0; padding: 0; }
+.basket-overview .underlying summary { min-height: 44px; align-content: center; }
+.basket-funding > .capital-preview { padding: 4px 0 0; border: 0; background: transparent; }
+.capital-preview h3 svg { flex: none; color: var(--blue); }
+.capital-preview .field { max-width: 100%; }
+.capital-result { display: grid; gap: 12px; }
+.capital-bar { display: flex; height: 9px; overflow: hidden; border-radius: 6px; }
+.capital-bar > span { flex-basis: 0; }
+.capital-bar [data-part="available"], .capital-legend [data-part="available"] dt::before { background: #8f9cb7; }
+.capital-bar [data-part="lending"], .capital-legend [data-part="lending"] dt::before { background: var(--chart-teal); }
+.capital-bar [data-part="basket"], .capital-legend [data-part="basket"] dt::before { background: var(--chart-purple); }
+.capital-legend { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; font-size: 13px; }
+.capital-legend dt { color: var(--muted); }
+.capital-legend dt::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-inline-end: 6px; }
+.capital-legend dd { font-weight: 620; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.paper-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding-block: 22px 10px; }
+.paper-heading h2 { font-size: clamp(24px, 3vw, 34px); line-height: 1.15; letter-spacing: -.045em; }
+@media (max-width: 760px) {
+  .site-shell .main-nav { gap: 3px clamp(8px, 2.8vw, 20px); flex-wrap: wrap; }
+  .site-shell .main-nav a, .site-shell .main-nav button { font-size: 13px; }
+  .dashboard-intro { flex-wrap: wrap; }
+  .lending-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 380px) {
+  .site-shell .header-action { padding-inline: 10px; gap: 6px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
 }

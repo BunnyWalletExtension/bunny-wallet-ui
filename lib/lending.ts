@@ -8,6 +8,7 @@ export const lenders = {
 export type Lender = keyof typeof lenders;
 export type LendingAction = "deposit" | "withdraw";
 export const providers: readonly Lender[] = ["jupiter", "kamino"];
+export const depositLender = "kamino" as const;
 export const MAX_RATE_AGE_MS = 120_000;
 export type LendingRate = { baseRate: number; observedAt: number };
 export type LendingPosition = { usdc: string; stakedShares?: string };

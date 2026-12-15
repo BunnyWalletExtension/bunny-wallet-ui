@@ -9,6 +9,8 @@ import {
 import { products, type Product } from "../lib/products";
 import { NoteTerms, ProductPicker, RiskScenarios } from "./risk-products";
 import { DependenceReview } from "./dependence-review";
+import Link from "next/link";
+import { filterMarkets, marketSorts, type Market, type MarketSort } from "../lib/market-browser";
 
 export function Modal({ title, close, children }: {
   title: string; close: () => void; children: React.ReactNode;
@@ -128,45 +130,76 @@ export function StrategyDialog({ strategy, round, available, settled, close, con
   );
 }
 
-type Market = { ticker: string; title: string; event: string | null; yes: number | null; no: number | null; closeAt: string | null };
+const marketVolume = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
+const pageSize = 24;
 const price = (value: number | null) => value === null ? "—" : `${+(value * 100).toFixed(4)}¢`;
 
-export function MarketDialog({ close }: { close: () => void }) {
+export function MarketDialog({ close, initialQuery = "", eventSlug }: { close: () => void; initialQuery?: string; eventSlug?: string }) {
   const [markets, setMarkets] = useState<Market[]>();
   const [selected, setSelected] = useState<Market[]>([]);
   const [showReview, setShowReview] = useState(false);
   const [error, setError] = useState("");
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(initialQuery);
+  const [category, setCategory] = useState("");
+  const [sort, setSort] = useState<MarketSort>("24h volume");
+  const [limit, setLimit] = useState(pageSize);
+  const [partial, setPartial] = useState(false);
   const [request, setRequest] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
     async function load() {
       try {
-        const response = await fetch("/api/markets", { signal: controller.signal });
+        const response = await fetch(eventSlug ? `/api/markets?event=${encodeURIComponent(eventSlug)}` : "/api/markets", { signal: controller.signal });
         if (!response.ok) throw new Error("Could not load current Kalshi markets.");
-        const data: { markets: Market[] } = await response.json();
-        if (!controller.signal.aborted) setMarkets(data.markets);
+        const data: { markets: Market[]; partial: boolean } = await response.json();
+        if (controller.signal.aborted) return;
+        setMarkets(data.markets);
+        setPartial(data.partial);
+        setCategory(current => data.markets.some(m => m.category === current) ? current : "");
+        setSelected(current => data.markets.filter(m => current.some(item => item.ticker === m.ticker)));
       } catch (problem) {
         if (!controller.signal.aborted) setError(problem instanceof Error ? problem.message : "Market feed unavailable.");
       }
     }
     void load();
     return () => controller.abort();
-  }, [request]);
+  }, [request, eventSlug]);
 
-  const query = search.trim().toLowerCase();
-  const filtered = markets?.filter(({ title, ticker }) => `${title} ${ticker}`.toLowerCase().includes(query));
+  const topics = [...new Set(markets?.map(m => m.category))].sort();
+  const filtered = markets && filterMarkets(markets, search, category, sort);
   return (
     <Modal title="Kalshi markets" close={close}>
-      <p className="modal-intro">Current ask prices from Kalshi’s public feed. The sample strategies use model positions.</p>
+      <p className="modal-intro">Open markets sampled from Kalshi. Prices are current asks and volume is in contracts.</p>
+
       <div className="market-controls">
-        <label className="field">Filter loaded markets
-          <input type="search" placeholder="Question or ticker" value={search} onChange={(event) => setSearch(event.target.value)} />
+        <label className="field">Search markets
+          <input type="search" placeholder="Question or ticker" value={search} onChange={(event) => { setSearch(event.target.value); setLimit(pageSize); }} />
         </label>
         <button type="button" className="icon-button" aria-label="Refresh markets" disabled={!markets && !error} onClick={() => {
-          setMarkets(undefined); setError(""); setRequest((count) => count + 1);
+          setMarkets(undefined); setLimit(pageSize); setShowReview(false); setError(""); setRequest((count) => count + 1);
         }}><RefreshCw size={17} /></button>
       </div>
+      <div className="market-filters">
+        <label className="field">Topic
+          <select value={category} disabled={!markets} onChange={e => { setCategory(e.target.value); setLimit(pageSize); }}>
+            <option value="">All topics</option>
+            {topics.map(topic => <option key={topic}>{topic}</option>)}
+          </select>
+        </label>
+        <label className="field">Sort by
+          <select value={sort} onChange={e => { setSort(e.target.value as MarketSort); setLimit(pageSize); }}>
+            {marketSorts.map(order => <option key={order}>{order}</option>)}
+          </select>
+        </label>
+      </div>
+      {markets && partial && <p className="muted">Some Kalshi series could not be loaded. Refresh to retry.</p>}
+      {filtered && markets && <div className="market-review-controls">
+        <span className="muted" role="status">{filtered.length} of {markets.length} loaded markets</span>
+        {(category || search) && <button className="button plain" onClick={() => {
+          setCategory(""); setSearch(""); setLimit(pageSize);
+        }}>Clear filters</button>}
+        <Link className="event-text-link" href="/app#baskets" onClick={close}>Basket drafts <ArrowRight size={15} /></Link>
+      </div>}
       <div className="market-review-controls">
         <span className="muted">Choose 2–5 markets for dependence review.</span>
         <button className="button outline" type="button" disabled={selected.length < 2}
@@ -181,11 +214,12 @@ export function MarketDialog({ close }: { close: () => void }) {
       {!markets && !error && <p role="status" className="muted">Loading markets…</p>}
       {error && <p role="alert" className="error">{error}</p>}
       {filtered?.length === 0 && <p className="muted">No markets match this filter.</p>}
-      <div className="allocation-list">
-        {filtered?.map((market) => <div className="allocation-line" key={market.ticker}>
+      <div className="allocation-list market-list">
+        {filtered?.slice(0, limit).map((market) => <div className="allocation-line" key={market.ticker}>
           <div><strong>{market.title}</strong><span className="label">
-            {market.closeAt ? `Closes ${new Date(market.closeAt).toLocaleDateString()}` : market.ticker}
-          </span></div>
+            {market.category} · Closes {new Date(market.closeAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
+            {market.volume24h !== null && ` · ${marketVolume.format(market.volume24h)} vol. 24h`}
+          </span><span className="label">{market.ticker}</span></div>
           <div className="market-review">
             <div className="market-prices"><span>YES {price(market.yes)}</span><span>NO {price(market.no)}</span></div>
             <button type="button" className="review-toggle"
@@ -198,6 +232,8 @@ export function MarketDialog({ close }: { close: () => void }) {
           </div>
         </div>)}
       </div>
+      {filtered && filtered.length > limit && <button className="button outline"
+        onClick={() => setLimit(limit + pageSize)}>Show more markets</button>}
     </Modal>
   );
 }

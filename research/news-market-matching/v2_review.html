@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BunnyWallet · Duyệt tin đa chủ đề</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,sans-serif;color:#202841;background:#f3f5fa;--violet:#5841ce;--muted:#586580;--rule:#dee2f0}
+button,input,textarea,select{font:inherit;color:inherit;border:1px solid #d7dbea;border-radius:10px;background:white;min-height:44px;padding:9px 13px;max-width:100%}
+button,summary,select{cursor:pointer}button{font-weight:570;transition:transform .17s,background .17s,border-color .17s}
+button:hover{border-color:#8076cf;transform:translateY(-1px)}button:active{transform:scale(.975)}button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:3px solid #189ac4;outline-offset:2px}a{color:var(--violet);text-decoration-thickness:1px;text-underline-offset:3px}
+[hidden]{display:none!important}.bar,.spread{display:flex;gap:9px;align-items:center;flex-wrap:wrap}.spread{justify-content:space-between}
+.layout{display:grid;grid-template-columns:244px minmax(0,1fr);max-width:1700px;margin:auto;min-height:100vh}
+aside{background:#191d36;color:#fff;padding:25px 15px;position:sticky;top:0;height:100vh;overflow:auto}
+.brand{font-size:19px;letter-spacing:-.65px;font-weight:720;margin:0 6px 28px}.brand svg{width:36px;height:36px}
+aside small{color:#c9cee4}nav{display:grid;gap:3px}nav button{background:none;color:#e3e5f4;border:none;font-size:14px;display:flex;align-items:center;text-align:left;width:100%;gap:10px;padding:9px 11px}
+nav button:hover,nav button[aria-pressed=true]{background:#383868;color:white}
+nav button[aria-pressed=true]{box-shadow:inset 3px 0 #a8a5ff}nav small{margin-left:auto;font-size:12px}nav svg{width:18px;height:18px;color:#b0b7fc}
+.progress{padding:14px 10px;margin-bottom:13px;border-top:1px solid #343950}progress{width:100%;height:8px;accent-color:#ada9ff;display:block;margin:9px 0}
+main{min-width:0;padding:24px clamp(16px,3vw,55px) 0;max-width:1300px;margin:auto;width:100%;align-self:start}
+h1,h2,h3,p{margin:0}h1{font-size:23px;letter-spacing:-.8px}h2{font-size:clamp(20px,2vw,28px);line-height:1.3;letter-spacing:-.6px;margin:13px 0}
+h3{font-size:16px;line-height:1.45}.muted,small{font-size:13px;color:var(--muted)}.accent{background:var(--violet);border-color:var(--violet);color:white}
+#pick,#search{min-width:min(235px,100%);flex:1;width:0}.line{margin:17px 0}
+article,.box,.card{background:white;border:1px solid var(--rule);border-radius:16px;padding:18px 21px;overflow-wrap:anywhere}
+article{background:linear-gradient(120deg,#fff 54%,#edebff);border-color:#dcd8f7;box-shadow:0 5px 14px #29215c06}
+.tag,.clue{border-radius:7px;background:#edeaff;color:#4832b2;font-weight:620;display:inline-block;padding:4px 8px;font-size:13px}
+.clue{background:#daf6ec;color:#17654c}.sub{margin-top:12px}.card{margin:9px 0;border-radius:13px;padding:15px 18px}
+.card[data-grade="1"]{border-color:#9982e3;box-shadow:inset 4px 0 #8364d7}
+.card[data-grade="2"]{border-color:#66b69d;box-shadow:inset 4px 0 #168766}
+.card summary{font-size:13px;color:var(--violet);font-weight:550}.card p{font-size:14px;margin:8px 0}
+.card h3{margin:7px 0}.card>div:last-child{margin-top:10px}
+.grades{display:flex;gap:5px;flex-wrap:wrap}.grades button{font-size:13px;padding:8px 12px;color:#475369}
+.grades button[aria-pressed=true]{background:#edf0f6;border-color:#a6aec3;color:#24304a}
+.grades button:nth-child(2)[aria-pressed=true]{background:#5b3eb9;color:white;border-color:#5b3eb9}
+.grades button:nth-child(3)[aria-pressed=true]{background:#137152;color:white;border-color:#137152}
+details.guide{font-size:14px;padding:12px 1px}summary{cursor:pointer}details p{margin:6px 0}textarea{width:100%;display:block;resize:vertical;margin:5px 0 10px}
+footer{position:sticky;bottom:0;z-index:2;background:#f3f5faf7;border-top:1px solid var(--rule);padding:12px 0 max(12px,env(safe-area-inset-bottom));backdrop-filter:blur(14px);margin-top:16px}
+#notice{color:#9a371b;font-weight:600;font-size:14px}#notice:not(:empty){padding-bottom:8px}
+#more{margin:6px 0 14px;width:100%}.reveal{animation:appear .26s ease-out both}@keyframes appear{from{opacity:.35;transform:translateY(5px)}}
+#boot{padding:8vh 6vw;font-size:20px}#queue{width:100%;margin-bottom:14px;background:#292e4e;color:white;border-color:#494f72}
+@media(max-width:980px){.layout{grid-template-columns:1fr}aside{position:static;height:auto;padding:14px 16px}.brand{margin:0}.progress{padding:4px 0;margin:0;border:none}#queue{width:auto;margin:0 0 8px}
+nav{display:flex;overflow:auto;padding:4px 2px}nav button{white-space:nowrap;width:auto;gap:5px}nav button[aria-pressed=true]{box-shadow:inset 0 -3px #aaa6ff}main{padding-top:15px}}
+@media(max-width:610px){.box,article,.card{padding:13px}.grades button{font-size:12px;padding:7px}.bar,.spread{gap:6px}footer button{flex:1;padding:9px 6px;font-size:13px}footer #state{width:100%;font-size:12px}#pick,#search{flex-basis:100%}#venue,#scope{flex:1;min-width:0;font-size:14px}h1{font-size:20px}.brand{font-size:16px}#queue{width:100%}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+<div id="boot" role="status">Đang mở dữ liệu BunnyWallet…</div>
+<div class="layout" id="app" hidden>
+<aside>
+<div class="bar brand"><svg aria-hidden="true" viewBox="0 0 40 40"><rect width="40" height="40" rx="12" fill="#8878ff"/><path d="M15 18C4 -1 22 1 20 17C26 -1 38 8 26 19C35 32 22 36 13 32C5 28 9 20 15 18Z" fill="white"/><circle cx="15" cy="24" r="1.6"/><circle cx="24" cy="24" r="1.6"/></svg>BunnyWallet</div>
+<select aria-label="Hàng đợi" id="queue"><option value="priority">Lượt ưu tiên</option><option value="all">Tất cả tin</option></select>
+<div class="progress"><div class="spread"><small>Đã duyệt</small><strong id="count"></strong></div><progress id="track" max="1" value="0"></progress><small id="scorable"></small></div>
+<nav id="topics" aria-label="Chủ đề tin tức"></nav>
+</aside>
+<main>
+<header class="spread"><div><small>BENCHMARK V2</small><h1>Duyệt tin theo chủ đề</h1></div>
+<div class="bar"><button id="import">Mở JSON</button><input id="file" type="file" accept=".json" hidden><button id="export">Xuất JSON ↓</button></div></header>
+<div class="line bar"><select id="pick" aria-label="Chọn bài"></select><button id="prev">← Trước</button><button id="next">Sau →</button><button id="pending">Chưa duyệt</button></div>
+<article id="news"><div class="spread"><div id="tags" class="bar"></div><a id="source" target="_blank" rel="noreferrer"></a></div>
+<h2 id="headline" lang="en"></h2><div class="muted" id="dates"></div><div class="sub muted" id="why"></div></article>
+<details class="guide"><summary>Hướng dẫn chấm và ý nghĩa các nút</summary>
+<p><b>2 · Trực tiếp</b> khi tin đủ căn cứ cho đúng sự kiện, thời điểm và điều kiện của kèo. <b>1 · Gián tiếp</b> khi có liên hệ cụ thể nhưng chưa đủ điều kiện. <b>0 · Không khớp</b> khi chỉ trùng từ hoặc sai kỳ.</p>
+<p>Mỗi điểm áp dụng cho một hợp đồng. Mở điều khoản để kiểm tra. <span id="hint-guide">Có thể dùng gợi ý trước rồi sửa.</span> Khi xác nhận, các kèo còn lại trong mẫu nhận điểm 0, kể cả khi bị ẩn bởi bộ lọc.</p>
+<p>“Thiếu dữ liệu” lưu một lượt chưa rõ và loại khỏi điểm. “Để sau” giữ bản nháp. Chỉ kết luận không có kèo sau khi đã tra toàn bộ danh mục. Lưu JSON trước khi đổi thiết bị.</p>
+</details>
+<div class="spread"><h3 id="heading">Hợp đồng cần soát</h3><button id="apply">Dùng gợi ý</button></div>
+<div class="bar sub"><input type="search" id="search" placeholder="Tìm sự kiện, mã hoặc tên kèo" aria-label="Tìm kèo">
+<select id="venue" aria-label="Lọc sàn"><option value="">Cả hai sàn</option><option value="K:">Kalshi</option><option value="P:">Polymarket</option></select>
+<select id="scope" aria-label="Danh sách kèo"><option value="pool">Trong mẫu</option><option value="marked">Đã chọn</option><option value="all">Toàn danh mục</option></select></div>
+<p class="muted sub" id="summary"></p><div id="cards"></div><button id="more">Xem thêm</button>
+<div class="box"><label>Đoạn tin làm căn cứ<textarea rows="2" id="evidence"></textarea></label>
+<label>Ghi chú (không bắt buộc)<textarea rows="2" id="note"></textarea></label>
+<div class="spread"><button id="reset">Đặt lại tin này</button><button id="negative">Kiểm tra tin không khớp</button></div></div>
+<footer><div id="notice" role="status"></div><div class="spread"><span id="state" class="muted"></span><div class="bar"><button id="defer">Để sau</button><button id="unknown">Thiếu dữ liệu</button><button class="accent" id="done">Xác nhận và tiếp tục</button></div></div></footer>
+</main></div>
+<!--
+ISC License
+
+Copyright (c) 2026 Lucide Icons and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+---
+
+The following Lucide icons are derived from the Feather project:
+
+airplay, alert-circle, alert-octagon, alert-triangle, aperture, arrow-down-circle, arrow-down-left, arrow-down-right, arrow-down, arrow-left-circle, arrow-left, arrow-right-circle, arrow-right, arrow-up-circle, arrow-up-left, arrow-up-right, arrow-up, at-sign, calendar, cast, check, chevron-down, chevron-left, chevron-right, chevron-up, chevrons-down, chevrons-left, chevrons-right, chevrons-up, circle, clipboard, clock, code, columns, command, compass, corner-down-left, corner-down-right, corner-left-down, corner-left-up, corner-right-down, corner-right-up, corner-up-left, corner-up-right, crosshair, database, divide-circle, divide-square, dollar-sign, download, external-link, feather, frown, hash, headphones, help-circle, info, italic, key, layout, life-buoy, link-2, link, loader, lock, log-in, log-out, maximize, meh, minimize, minimize-2, minus-circle, minus-square, minus, monitor, moon, more-horizontal, more-vertical, move, music, navigation-2, navigation, octagon, pause-circle, percent, plus-circle, plus-square, plus, power, radio, rss, search, server, share, shopping-bag, sidebar, smartphone, smile, square, table-2, tablet, target, terminal, trash-2, trash, triangle, tv, type, upload, x-circle, x-octagon, x-square, x, zoom-in, zoom-out
+
+The MIT License (MIT) (for the icons listed above)
+
+Copyright (c) 2013-present Cole Bemis
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+-->
+<script>
+const el=k=>document.getElementById(k), make=(tag,txt,cls='')=>{const n=document.createElement(tag);n.textContent=txt;n.className=cls;return n}
+const iconNames=['layers','landmark','globe','chart-no-axes-combined','trending-up','bitcoin','trophy','gamepad-2','cpu','clapperboard','cloud-sun','orbit','radio'];
+const icons={"layers":"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-layers lucide-layers-3\" aria-hidden=\"true\"><path d=\"M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z\"></path><path d=\"M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12\"></path><path d=\"M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17\"></path></svg>","landmark":"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-landmark\" aria-hidden=\"true\"><path d=\"M10 18v-7\"></path><path d=\"M11.119 2.205a2 2 0 0 1 1.762 0l7.84 3.846A.5.5 0 0 1 20.5 7h-17a.5.5 0 0 1-.22-.949z\"></path><path d=\"M14 18v-7\"></path><path d=\"M18 18v-7\"></path><path d=\"M3 22h18\"></path><path d=\"M6 18v-7\"></path></svg>","globe":"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-globe\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"10\"></circle><path d=\"M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20\"></path><path d=\"M2 12h20\"></path></svg>","chart-no-axes-combined":"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-chart-no-axes-combined\" aria-hidden=\"true\"><path d=\"M12 16v5\"></path><path d=\"M16 14.639V21\"></path><path d=\"M20 10.656V21\"></path><path d=\"m22 3-8.646 8.646a.5.5 0 0 1-.708 0L9.354 8.354a.5.5 0 0 0-.707 0L2 15\"></path><path d=\"M4 18.463V21\"></path><path d=\"M8 14.656V21\"></path></svg>","trending-up":"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-trending-up\" aria-hidden=\"true\"><path d=\"M16 7h6v6\"></path><path d=\"m22 7-8.5 8.5-5-5L2 17\"></path></svg>","bitcoin":"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-bitcoin\" aria-hidden=\"true\"><path d=\"M11.767 19.089c4.924.868 6.14-6.025 1.216-6.894m-1.216 6.894L5.86 18.047m5.908 1.042-.347 1.97m1.563-8.864c4.924.869 6.14-6.025 1.215-6.893m-1.215 6.893-3.94-.694m5.155-6.2L8.29 4.26m5.908 1.042.348-1.97M7.48 20.364l3.126-17.727\"></path></svg>","trophy":"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-trophy\" aria-hidden=\"true\"><path d=\"M10 14.66V17a1 1 0 0 1-1 1 2 2 0 0 0-2 2v2\"></path><path d=\"M14 14.66V17a1 1 0 0 0 1 1 2 2 0 0 1 2 2v2\"></path><path d=\"M17.916 10H19.5A2.5 2.5 0 0 0 22 7.5V5a1 1 0 0 0-1-1h-3\"></path><path d=\"M4 22h16\"></path><path d=\"M6 9a6 6 0 0 0 12 0V3a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1z\"></path><path d=\"M6.084 10H4.5A2.5 2.5 0 0 1 2 7.5V5a1 1 0 0 1 1-1h3\"></path></svg>","gamepad-2":"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-gamepad-2\" aria-hidden=\"true\"><line x1=\"6\" x2=\"10\" y1=\"11\" y2=\"11\"></line><line x1=\"8\" x2=\"8\" y1=\"9\" y2=\"13\"></line><line x1=\"15\" x2=\"15.01\" y1=\"12\" y2=\"12\"></line><line x1=\"18\" x2=\"18.01\" y1=\"10\" y2=\"10\"></line><path d=\"M17.32 5H6.68a4 4 0 0 0-3.978 3.59l-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258q-.01-.075-.017-.151A4 4 0 0 0 17.32 5\"></path></svg>","cpu":"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-cpu\" aria-hidden=\"true\"><path d=\"M12 20v2\"></path><path d=\"M12 2v2\"></path><path d=\"M17 20v2\"></path><path d=\"M17 2v2\"></path><path d=\"M2 12h2\"></path><path d=\"M2 17h2\"></path><path d=\"M2 7h2\"></path><path d=\"M20 12h2\"></path><path d=\"M20 17h2\"></path><path d=\"M20 7h2\"></path><path d=\"M7 20v2\"></path><path d=\"M7 2v2\"></path><rect x=\"4\" y=\"4\" width=\"16\" height=\"16\" rx=\"2\"></rect><rect x=\"8\" y=\"8\" width=\"8\" height=\"8\" rx=\"1\"></rect></svg>","clapperboard":"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-clapperboard\" aria-hidden=\"true\"><path d=\"m12.296 3.464 3.02 3.956\"></path><path d=\"M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3z\"></path><path d=\"M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\"></path><path d=\"m6.18 5.276 3.1 3.899\"></path></svg>","cloud-sun":"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-cloud-sun\" aria-hidden=\"true\"><path d=\"M12 2v2\"></path><path d=\"m4.93 4.93 1.41 1.41\"></path><path d=\"M20 12h2\"></path><path d=\"m19.07 4.93-1.41 1.41\"></path><path d=\"M15.947 12.65a4 4 0 0 0-5.925-4.128\"></path><path d=\"M13 22H7a5 5 0 1 1 4.9-6H13a3 3 0 0 1 0 6\"></path></svg>","orbit":"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-orbit\" aria-hidden=\"true\"><path d=\"M20.341 6.484A10 10 0 0 1 10.266 21.85\"></path><path d=\"M3.659 17.516A10 10 0 0 1 13.74 2.152\"></path><circle cx=\"12\" cy=\"12\" r=\"3\"></circle><circle cx=\"19\" cy=\"5\" r=\"2\"></circle><circle cx=\"5\" cy=\"19\" r=\"2\"></circle></svg>","radio":"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-radio\" aria-hidden=\"true\"><path d=\"M16.247 7.761a6 6 0 0 1 0 8.478\"></path><path d=\"M19.075 4.933a10 10 0 0 1 0 14.134\"></path><path d=\"M4.925 19.067a10 10 0 0 1 0-14.134\"></path><path d=\"M7.753 16.239a6 6 0 0 1 0-8.478\"></path><circle cx=\"12\" cy=\"12\" r=\"2\"></circle></svg>"};
+const msg=txt=>el('notice').textContent=txt;
+const stamp=t=>new Date(t).toISOString().slice(0,16).replace('T',' ')+' UTC';
+async function boot(){
+ const raw=Uint8Array.from(atob('__ARCHIVE__'),c=>c.charCodeAt(0));
+ const stream=new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'));
+ const data=await new Response(stream).json();
+ const all=data.questions,lookup=new Map(all.map(q=>[q._id,q])),priority=data.priority.map(k=>lookup.get(k));
+ const mode=data.blind?'v3-blind':'v2-assisted',fileName=data.blind?'bunny-v3-blind':'bunny-v2';
+ const ids=Object.keys(data.docs),storeKey=fileName+'-'+data.version;
+ if(data.blind){
+  document.title='BunnyWallet · Duyệt độc lập V3';
+  document.querySelector('header small').textContent='BENCHMARK V3';
+  document.querySelector('h1').textContent='Duyệt độc lập theo chủ đề';
+  for(const id of ['queue','apply','hint-guide'])el(id).hidden=true;
+ }
+ let topic='',records={},list=[],pos=0,shown=10,catalogSeen=false;
+ const question=()=>list[pos];
+ const draft=()=>records[question()._id]??={grades:{},complete:false,note:'',evidence:question().text};
+ const chosen=r=>Object.keys(r.grades).filter(k=>r.grades[k]>0);
+ const active=()=>el('queue').value==='all'?all:priority;
+ const done=q=>records[q._id]?.complete===true;
+ const textFor=(q,i)=>(done(q)?'✓ ':'')+(i+1)+' · '+q.text.slice(0,92);
+ function save(){
+  try{localStorage.setItem(storeKey,JSON.stringify(records))}catch{msg('Không lưu được trên máy. Hãy xuất JSON.')}
+  const r=draft(),n=active().filter(done).length,u=active().filter(q=>done(q)&&records[q._id].scope==='unknown').length;
+  el('count').textContent=n+' / '+active().length;el('track').value=n/active().length;
+  el('scorable').textContent=(n-u)+' có điểm · '+u+' thiếu dữ liệu';
+  el('state').textContent=(r.complete?(r.scope==='unknown'?'Đã loại khỏi điểm':r.scope==='snapshot'?'Đã xác nhận không khớp':'Đã xác nhận'):'Bản nháp')+' · '+chosen(r).length+' kèo đã chọn';
+  el('pick').options[pos].text=textFor(question(),pos);
+  for(const item of el('topics').children){
+   const rows=active().filter(q=>!item.dataset.key||q.topic===item.dataset.key);
+   item.lastChild.textContent=rows.filter(done).length+'/'+rows.length;
+   item.setAttribute('aria-pressed',String(topic===item.dataset.key))
+  }
+ }
+ function edit(){msg('');const r=draft();r.complete=false;r.confirmedEmpty=false;r.scope='pool';save()}
+ function grades(box,k){
+  box.replaceChildren();
+  ['0 · Không khớp','1 · Gián tiếp','2 · Trực tiếp'].forEach((label,i)=>{
+   const b=make('button',label);b.setAttribute('aria-pressed',String((draft().grades[k]||0)===i));
+   b.onclick=()=>{draft().grades[k]=i;edit();grades(box,k);box.parentElement.parentElement.dataset.grade=i;
+    if(el('scope').value==='marked')render()};
+   box.append(b)
+  })
+ }
+ function render(){
+  const q=question(),r=draft(),scope=el('scope').value,term=el('search').value.toLowerCase().trim();
+  const keys=scope==='all'?ids:scope==='marked'?chosen(r):[...new Set([...Object.keys(q.clues),...q.pool,...chosen(r)])];
+  if(scope==='all')catalogSeen=true;
+  const filtered=keys.filter(k=>{
+   const d=data.docs[k];return k.startsWith(el('venue').value)&&(!term||[k,d[0],d[1],d[2],d[5]].join(' ').toLowerCase().includes(term))
+  });
+  el('summary').textContent=filtered.length+' kèo phù hợp bộ lọc · '+q.pool.length+' trong mẫu · '+ids.length.toLocaleString('vi')+' toàn danh mục';
+  const cards=el('cards');cards.replaceChildren();
+  if(!filtered.length)cards.append(make('p','Không có kết quả. Thử đổi bộ lọc hoặc mở toàn danh mục.','line'));
+  for(const k of filtered.slice(0,shown)){
+   const [title,event,category,close,rules,eid]=data.docs[k],card=make('div','','card');
+   card.dataset.grade=r.grades[k]||0;
+   const head=make('div','','spread');head.append(make('small',(k.startsWith('K:')?'Kalshi':'Polymarket')+' · '+category+' · '+k),make('small','Đóng '+stamp(close)));
+   card.append(head,make('h3',title));
+   if(title!==event)card.append(make('div',event,'muted'));
+   if(q.clues[k])card.append(make('span','Gợi ý 1 · Trùng '+q.clues[k].join(', '),'clue sub'));
+   if(q.flags[k])card.append(make('div',q.flags[k]+' · Kiểm tra trước khi chấm','muted sub'));
+   const row=make('div','','spread'),detail=make('details',''),buttons=make('div','','grades');
+   detail.append(make('summary','Điều khoản'),make('p',rules),make('small',eid));
+   grades(buttons,k);row.append(detail,buttons);card.append(row);cards.append(card)
+  }
+  el('more').hidden=filtered.length<=shown;
+  el('negative').textContent=catalogSeen?'Đã tra hết · Không có kèo':'Kiểm tra tin không khớp'
+ }
+ function open(i){
+  if(i<0||i>=list.length)return;
+  pos=i;shown=data.blind?20:10;catalogSeen=false;msg('');el('pick').selectedIndex=i;
+  const q=question(),r=draft();
+  el('tags').replaceChildren(...[q.topic,...q.secondary].map(t=>make('span',t,'tag')));
+  el('headline').textContent=q.text;el('source').href=q.url;el('source').textContent=q.publisher+' ↗';
+  el('dates').textContent='Đăng theo RSS '+stamp(q.published_at)+' · Đọc lại '+stamp(q.as_of);
+  el('why').textContent=data.blind?'Thứ tự kèo đã được trộn. Chấm theo điều kiện của từng hợp đồng.':(q.selection||'Mẫu mở rộng')+' · '+q.disagreement+' sự kiện ở hạng đầu. Gợi ý theo từ trùng, cần kiểm tra kỳ và điều kiện.';
+  el('evidence').value=r.evidence;el('note').value=r.note??'';
+  el('search').value='';el('scope').value='pool';el('venue').value='';
+  el('prev').disabled=!i;el('next').disabled=i===list.length-1;
+  const n=Object.keys(q.clues).length;el('apply').textContent=n?'Dùng '+n+' gợi ý':'Chưa có gợi ý';el('apply').disabled=!n;
+  render();save();window.scrollTo(0,0);
+  if(!matchMedia('(prefers-reduced-motion: reduce)').matches)el('news').animate([{opacity:.85,transform:'translateY(4px)'},{opacity:1,transform:'none'}],{duration:240})
+ }
+ function selectList(){
+  list=active().filter(q=>!topic||q.topic===topic);
+  el('pick').replaceChildren(...list.map((q,i)=>new Option(textFor(q,i),i)));
+  open(Math.max(0,list.findIndex(q=>!done(q))))
+ }
+ function pending(){
+  for(let i=1;i<=list.length;i++){
+   const j=(pos+i)%list.length;
+   if(!done(list[j]))return open(j)
+  }
+  msg('Đã duyệt hết danh sách này. Xuất JSON hoặc chuyển chủ đề.')
+ }
+ for(const [i,t] of ['',...data.topics].entries()){
+  const b=make('button','');b.dataset.key=t;b.innerHTML=icons[iconNames[i]];
+  if(data.blind && t && !all.some(q=>q.topic===t))b.disabled=true;
+  b.append(make('span',t||'Tất cả chủ đề'),make('small',''));b.onclick=()=>{topic=t;selectList()};el('topics').append(b)
+ }
+ el('queue').onchange=selectList;el('pick').onchange=()=>open(el('pick').selectedIndex);
+ el('prev').onclick=()=>open(pos-1);el('next').onclick=()=>open(pos+1);
+ el('defer').onclick=el('pending').onclick=pending;
+ el('apply').onclick=()=>{
+  const q=question(),r=draft();for(const k of Object.keys(q.clues))r.grades[k]??=1;
+  r.usedHints=true;edit();render()
+ };
+ el('reset').onclick=()=>{if(confirm('Xóa phần duyệt của riêng tin này?')){delete records[question()._id];open(pos)}};
+ for(const k of ['scope','venue','search'])el(k).oninput=()=>{shown=data.blind?20:10;render()};
+ for(const k of ['evidence','note'])el(k).oninput=()=>{draft()[k]=el(k).value;edit()};
+ el('more').onclick=()=>{shown+=20;render()};
+ function finish(scope){
+  const r=draft();r.scope=scope;r.complete=true;save();pending()
+ }
+ el('unknown').onclick=()=>{
+  if(confirm('Đánh dấu thiếu dữ liệu và loại tin này khỏi điểm?'))finish('unknown')
+ };
+ el('negative').onclick=()=>{
+  if(!catalogSeen){
+   el('scope').value='all';el('venue').value='';el('search').value='';shown=10;render();
+   el('search').focus();msg('Tra kèo ngoài mẫu trước khi xác nhận không khớp.');return
+  }
+  if(chosen(draft()).length)return msg('Còn kèo điểm 1 hoặc 2. Xem mục Đã chọn trước khi kết luận.');
+  if(!confirm('Bạn đã kiểm tra toàn danh mục và không tìm được kèo phù hợp?'))return;
+  draft().confirmedEmpty=true;finish('snapshot')
+ };
+ el('done').onclick=()=>{
+  const r=draft(),q=question(),n=chosen(r).length;
+  if(!n)return msg('Chọn kèo liên quan, dùng “Thiếu dữ liệu” hoặc kiểm tra toàn danh mục để xác nhận không khớp.');
+  if(!r.evidence.trim()||!q.text.includes(r.evidence.trim()))return msg('Đoạn căn cứ phải nằm trong tiêu đề tin.');
+  if(confirm('Xác nhận '+n+' kèo liên quan và chấm 0 cho các kèo còn lại trong mẫu '+q.pool.length+' kèo, kể cả các kèo đang ẩn?'))finish('pool')
+ };
+ el('export').onclick=()=>{
+  const link=make('a','');link.href=URL.createObjectURL(new Blob([JSON.stringify({mode,version:data.version,records})],{type:'application/json'}));
+  link.download=fileName+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),2000)
+ };
+ el('import').onclick=()=>el('file').click();
+ el('file').onchange=async()=>{
+  try{
+   const f=JSON.parse(await el('file').files[0].text());
+   if(f.mode!==mode||f.version!==data.version||!f.records||Array.isArray(f.records)||typeof f.records!=='object'||
+     !Object.entries(f.records).every(([k,r])=>lookup.has(k)&&(r.note==null||typeof r.note==='string')&&typeof r.evidence==='string'&&
+     r.grades&&Object.entries(r.grades).every(([key,v])=>Object.hasOwn(data.docs,key)&&[0,1,2].includes(v))))throw Error();
+   if(confirm('Thay tiến độ trên máy bằng bản đã chọn?')){records=f.records;selectList()}
+  }catch{msg('JSON không hợp lệ hoặc khác phiên bản.')}finally{el('file').value=''}
+ };
+ try{records=JSON.parse(localStorage.getItem(storeKey)||'{}')}catch{}
+ el('boot').hidden=true;el('app').hidden=false;selectList()
+}
+boot().catch(e=>{el('boot').hidden=false;el('boot').textContent='Không mở được bộ dữ liệu. Hãy dùng Chrome hoặc Safari mới. '+e.message})
+</script>
+</html>

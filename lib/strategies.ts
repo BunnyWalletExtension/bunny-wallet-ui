@@ -99,13 +99,27 @@ export type Allocation = {
   createdAt: number;
 };
 
+export type RealizedSettlement = { settledAt: number; pnl: number };
+
+export type PaperMarketPosition = {
+  id: string;
+  ticker: string;
+  title: string;
+  side: "YES" | "NO";
+  quantity: number;
+  costCents: number;
+  closeAt: string;
+};
+
 export type Ledger = {
   version: 1;
   cash: number;
   vault?: Vault;
   allocations: Allocation[];
   outcomes: Partial<Record<string, number>>;
+  settlements?: Partial<Record<string, RealizedSettlement>>;
   rounds?: Partial<Record<string, number>>;
+  marketPositions?: PaperMarketPosition[];
 };
 
 export function emptyLedger(): Ledger {
@@ -162,7 +176,8 @@ export function scenarioValue(strategy: Strategy, amount: number, scenario: numb
     payout + (result.wins[index] ? fill.contracts * 100 : 0), 0);
 }
 
-export function settle(ledger: Ledger, strategy: Strategy, scenario: number, round = activeRound(ledger, strategy.id)): Ledger {
+export function settle(ledger: Ledger, strategy: Strategy, scenario: number,
+  round = activeRound(ledger, strategy.id), settledAt = Date.now()): Ledger {
   const key = cohortKey(strategy.id, round);
   if (ledger.outcomes[key] !== undefined) return ledger;
   if (round !== activeRound(ledger, strategy.id)) throw new Error("The active cohort changed.");
@@ -170,10 +185,12 @@ export function settle(ledger: Ledger, strategy: Strategy, scenario: number, rou
   if (!positions.length) throw new Error("Allocate funds to this cohort before settling.");
   const proceeds = groupProducts(positions).reduce((sum, position) =>
     sum + positionValue(strategy, position, scenario), 0);
+  const capital = positions.reduce((sum, position) => sum + position.reserved, 0);
   return {
     ...ledger,
     cash: ledger.cash + proceeds,
     outcomes: { ...ledger.outcomes, [key]: scenario },
+    settlements: { ...ledger.settlements, [key]: { settledAt, pnl: proceeds - capital } },
   };
 }
 

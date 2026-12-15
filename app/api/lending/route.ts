@@ -1,5 +1,5 @@
 import bs58 from "bs58";
-import { planIdleLending, providers, reserveUnits, usdcUnits } from "../../../lib/lending";
+import { depositLender, planIdleLending, reserveUnits, usdcUnits } from "../../../lib/lending";
 import { idleLendingSnapshot, LendingUnavailable, liveLending, mainnetWallet, prepareLending, solana } from "../../../lib/lending-server";
 
 export const runtime = "nodejs";
@@ -36,12 +36,13 @@ export async function POST(request: Request) {
   const lender = data?.lender;
   if (!wallet) return error("Connect a Solana wallet.", 400);
   if (action === "lend-idle") {
+    if (lender !== depositLender) return error("New USDC deposits use Kamino Earn.", 400);
     if (typeof data.reserve !== "string" || reserveUnits(data.reserve) === null || !Array.isArray(data.venues)) {
       return error("Enter a valid wallet reserve.", 400);
     }
     try {
       const snapshot = await idleLendingSnapshot(wallet);
-      const eligible = providers.filter((id) => data.venues.includes(id));
+      const eligible = data.venues.includes(depositLender) ? [depositLender] : [];
       const plan = planIdleLending(snapshot, data.reserve, eligible);
       if (plan.state !== "ready" || plan.amount !== data.amount || plan.lender !== lender) {
         return error("Balance or lending route changed. Review the updated plan.", 409);

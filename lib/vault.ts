@@ -40,6 +40,7 @@ export type VaultQuote = {
 type Cycle = { id: string; quote: VaultQuote; startedAt: number };
 type Settlement = {
   cycleId: string;
+  settledAt?: number;
   scenario: CycleScenario;
   predictionProceeds: number;
   lendingPrincipal: number;
@@ -109,7 +110,7 @@ export function deployVault(ledger: Ledger, quote: VaultQuote, id: string, start
   return { ...ledger, vault: { ...vault, available: 0, cycle: { id, quote: current, startedAt } } };
 }
 
-export function settleVault(ledger: Ledger, cycleId: string, scenario: CycleScenario): Ledger {
+export function settleVault(ledger: Ledger, cycleId: string, scenario: CycleScenario, settledAt = Date.now()): Ledger {
   const vault = vaultFor(ledger);
   if (vault.receipts.some((receipt) => receipt.cycleId === cycleId)) return ledger;
   if (!vault.cycle || vault.cycle.id !== cycleId) throw new Error("The active vault cycle changed.");
@@ -117,7 +118,7 @@ export function settleVault(ledger: Ledger, cycleId: string, scenario: CycleScen
   const predictionProceeds = quote.predictionProceeds[scenario];
   const total = predictionProceeds + quote.lending + quote.interest;
   const receipt = {
-    cycleId, scenario, predictionProceeds, lendingPrincipal: quote.lending,
+    cycleId, settledAt, scenario, predictionProceeds, lendingPrincipal: quote.lending,
     interest: quote.interest, total, pnl: total - quote.budget,
   };
   return { ...ledger, vault: { ...vault, available: vault.available + total, cycle: undefined,

@@ -8,7 +8,7 @@ import { StandardConnect, StandardDisconnect, StandardEvents, type StandardConne
   type StandardDisconnectFeature, type StandardEventsFeature } from "@wallet-standard/features";
 import { SolanaSignAndSendTransaction, type SolanaSignAndSendTransactionFeature } from "@solana/wallet-standard-features";
 import bs58 from "bs58";
-import { decimalUsdc, lenders, planIdleLending, providers, reserveUnits, usdcUnits, type IdlePlan,
+import { decimalUsdc, depositLender, lenders, planIdleLending, providers, reserveUnits, usdcUnits, type IdlePlan,
   type Lender, type LiveLending as Snapshot } from "../lib/lending";
 import { Modal } from "./dialogs";
 import { SmartWalletCard } from "./smart-wallet";
@@ -29,7 +29,7 @@ const idleMessages = {
   invalidReserve: "Enter a valid USDC reserve.",
   balanceUnavailable: "Reading wallet balance…",
   noIdle: "No USDC above your wallet reserve.",
-  noRoute: "No eligible lending quote. Refresh to retry.",
+  noRoute: "Kamino quote unavailable or the idle balance is below the minimum.",
 };
 
 class LendingResponseError extends Error {
@@ -166,7 +166,8 @@ function useLendingController() {
   const positions = snapshot?.wallet === address ? snapshot?.positions : undefined;
   const features = connected?.wallet.features as Partial<SolanaSignAndSendTransactionFeature> | undefined;
   const versions = features?.[SolanaSignAndSendTransaction]?.supportedTransactionVersions ?? [];
-  const venues = providers.filter((id) => versions.includes(lenders[id].version));
+  const supportsKamino = versions.includes(lenders[depositLender].version);
+  const venues = supportsKamino ? [depositLender] : [];
   const walletReserve = reserve?.owner === address ? reserve.value : null;
   const plan = walletReserve !== null && snapshot?.wallet === address ? planIdleLending(snapshot, walletReserve, venues) : undefined;
   const pending = receipt?.state === "pending";
@@ -245,7 +246,6 @@ function useLendingController() {
 
   const rates = snapshot?.rates;
   const active = plan?.state === "ready" ? plan : null;
-  const supply = positions?.jupiter && positions.kamino ? Number(positions.jupiter.usdc) + Number(positions.kamino.usdc) : null;
 
   function openWallet() {
     setWalletError("");
@@ -277,8 +277,8 @@ function useLendingController() {
 
   return {
     address, connected, openWallet, closeWallet, connect, disconnect, choosing, wallets, walletError,
-    available, active, positions, rates, supply, working, pending, error, receipt, lookupError, plan,
-    walletReserve, showReserve, setShowReserve, changeReserve, copied, copyAddress,
+    available, active, positions, rates, working, pending, error, receipt, lookupError, plan,
+    walletReserve, showReserve, setShowReserve, changeReserve, copied, copyAddress, supportsKamino,
     withdraw, setWithdraw, withdrawAmount, setWithdrawAmount, openWithdrawal, submitWithdrawal, signSmart,
     refreshRates: () => refresh((previous) => previous + 1),
     lendIdle: () => active && void sign({ lender: active.lender, amount: active.amount, address }, "lend-idle", active),
@@ -313,58 +313,41 @@ export function LendingProvider({ children }: { children: ReactNode }) {
 
 export { displayUsdc, percent };
 
-export function LendingRates({ dashboard = false }: { dashboard?: boolean }) {
-  const { rates, supply, refreshRates, lookupError } = useLending();
-  const scale = Math.max(.04, rates?.jupiter?.baseRate ?? 0, rates?.kamino?.baseRate ?? 0);
-  const ordered = [...providers].sort((first, second) => (rates?.[second]?.baseRate ?? -1) - (rates?.[first]?.baseRate ?? -1));
-  return <article className="vault-card rates-card">
+export function KaminoRateCard() {
+  const { positions, rates, refreshRates, lookupError } = useLending();
+  const rate = rates?.kamino;
+  const position = positions?.kamino;
+  return <article className="vault-card rates-card kamino-rate-card">
     <div className="vault-card-heading">
-      <h2>{dashboard ? "Lending rates" : "Supply markets"}</h2>
-      <button type="button" className="icon-button" title="Refresh lending data" aria-label="Refresh lending data"
+      <div><h2>Kamino Earn</h2><p className="muted">{lenders.kamino.pool} · Mainnet</p></div>
+      <button type="button" className="icon-button" aria-label="Refresh Kamino rate"
         onClick={refreshRates}><RefreshCw size={16} aria-hidden="true" /></button>
     </div>
-    <p className="muted">Current base rates · annualized</p>
-    <div className="rate-chart" aria-label="Current annualized lending rates">
-      {ordered.map((id) => {
-        const rate = rates?.[id];
-        return <div className="rate-series" key={id}>
-          <div className="rate-heading">
-            <a href={lenders[id].url} target="_blank" rel="noreferrer">{lenders[id].name} <ArrowUpRight size={13} aria-hidden="true" /></a>
-            <strong>{rate ? percent.format(rate.baseRate) : "—"}</strong>
-          </div>
-          {!dashboard && <small className="muted">{lenders[id].pool}</small>}
-          <div className="rate-track" aria-hidden="true"><span data-lender={id}
-            style={{ width: rate ? `${rate.baseRate / scale * 100}%` : "0%" }} /></div>
-        </div>;
-      })}
-      <div className="rate-axis" aria-hidden="true"><span>0%</span><span>{percent.format(scale / 2)}</span><span>{percent.format(scale)}</span></div>
-    </div>
-    {lookupError && <p className="muted" role="status">Rates are temporarily unavailable.</p>}
-    {dashboard && <div className="lending-total">
-      <span>External wallet lent</span><strong>{supply === null ? "—" : `${displayUsdc(String(supply))} USDC`}</strong>
-    </div>}
-    {dashboard && <Link className="button outline lending-overview-link" href="/lending">Open lending <ArrowUpRight size={15} aria-hidden="true" /></Link>}
+    <dl className="kamino-rate-metrics">
+      <div><dt>Annualized rate</dt><dd>{rate ? percent.format(rate.baseRate) : "—"}</dd></div>
+      <div><dt>Your Kamino balance</dt><dd>{position ? `${displayUsdc(position.usdc)} USDC` : "—"}</dd></div>
+    </dl>
+    {lookupError && <p className="muted" role="status">Kamino data is temporarily unavailable.</p>}
+    <Link className="lending-overview-link" href="/app#kamino-lending">Manage Kamino position <ArrowUpRight size={15} aria-hidden="true" /></Link>
   </article>;
 }
 
-export function LiveLending({ onSmartWallet }: {
+export function SmartWalletPanel({ onSmartWallet }: {
   onSmartWallet: (snapshot: SmartWalletSnapshot | undefined) => void;
 }) {
   const { address, openWallet, signSmart } = useLending();
-  return <section className="content-section strategy-section live-lending" id="lending" aria-labelledby="smart-wallet-title">
-    <div className="lending-grid">
-      <SmartWalletCard key={address} owner={address} connect={openWallet} sign={signSmart} onSnapshot={onSmartWallet} />
-      <LendingRates dashboard />
-    </div>
+  return <section className="wallet-panel" id="lending" aria-labelledby="smart-wallet-title">
+    <SmartWalletCard key={address} owner={address} connect={openWallet} sign={signSmart} onSnapshot={onSmartWallet} />
+    <Link className="lending-overview-link" href="/app#kamino-lending">Kamino lending <ArrowUpRight size={15} aria-hidden="true" /></Link>
   </section>;
 }
 
 export function LendingActions() {
   const { connected, address, available, active, walletReserve, showReserve, setShowReserve,
-    changeReserve, copyAddress, copied, working, pending, openWallet, lookupError, plan, lendIdle } = useLending();
+    changeReserve, copyAddress, copied, working, pending, openWallet, lookupError, plan, lendIdle, supportsKamino } = useLending();
   return <article className="vault-card wallet-overview lending-action-card">
     <div className="vault-card-heading">
-      <h2 id="lend-action-title"><WalletIcon size={19} aria-hidden="true" /> Auto lending</h2>
+      <h2 id="lend-action-title"><WalletIcon size={19} aria-hidden="true" /> Supply USDC to Kamino</h2>
       <span className="network-pill"><i /> Mainnet</span>
     </div>
     <div className="wallet-balance">
@@ -378,7 +361,7 @@ export function LendingActions() {
       </div>
       <div className="auto-lending-plan">
         <div className="route-line">
-          <span><Coins size={15} aria-hidden="true" /> Auto route</span>
+          <span><Coins size={15} aria-hidden="true" /> Kamino deposit</span>
           <strong>{active ? `${displayUsdc(active.amount)} USDC → ${lenders[active.lender].name}` : "—"}</strong>
         </div>
         <div className="route-line">
@@ -394,11 +377,12 @@ export function LendingActions() {
         </label>}
       </div>
       {active ? <button type="button" className="button dark earn-action" disabled={Boolean(working) || pending} onClick={lendIdle}>
-        {working || "Lend idle USDC"} <ArrowRight size={17} aria-hidden="true" />
+        {working || "Supply idle USDC"} <ArrowRight size={17} aria-hidden="true" />
       </button> : <p className="muted" role="status">{lookupError || plan?.state === "balanceUnavailable" ? "Wallet balance unavailable." :
+        !supportsKamino ? "Connect a wallet that supports versioned Solana transactions." :
         plan && plan.state !== "ready" ? idleMessages[plan.state] : "Reading wallet balance…"}</p>}
     </> : <>
-      <p className="muted">Connect your Mainnet wallet to enable automatic routing.</p>
+      <p className="muted">Connect your Mainnet wallet to review the Kamino deposit and sign it.</p>
       <button type="button" className="button dark earn-action" onClick={openWallet}>Connect wallet <ArrowRight size={17} aria-hidden="true" /></button>
     </>}
     <p className="muted funding-source">Source · External wallet</p>
@@ -413,11 +397,11 @@ export function LendingPositions() {
       {connected && <button type="button" className="button plain disconnect-action" disabled={Boolean(working)}
         onClick={() => void disconnect()}>Disconnect wallet</button>}
     </div>
-    {!connected ? <p className="muted">Connect to see your deposits and withdrawals.</p> : providers.map((id) => {
+    {!connected ? <p className="muted">Connect to see your deposits and withdrawals.</p> : providers.filter((id) => id === depositLender || Number(positions?.[id]?.usdc ?? 0) > 0).map((id) => {
       const position = positions?.[id];
       const canWithdraw = Number(position?.usdc ?? 0) > 0 && Number(position?.stakedShares ?? 0) === 0;
       return <div className="position-route" key={id}>
-        <div><strong>{lenders[id].name}</strong><small>{lenders[id].pool}</small></div>
+        <div><strong>{lenders[id].name}</strong><small>{id === "jupiter" ? "Existing position · withdrawal only" : lenders[id].pool}</small></div>
         <span>{position ? `${displayUsdc(position.usdc)} USDC` : "—"}</span>
         {canWithdraw && <button type="button" className="button outline" disabled={Boolean(working) || pending}
           aria-label={`Withdraw from ${lenders[id].name}`} onClick={() => openWithdrawal(id)}>

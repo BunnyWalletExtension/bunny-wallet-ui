@@ -1,15 +1,23 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import {
-  ArrowRight, ArrowUpRight, ChartNoAxesCombined, FlaskConical, Orbit, Wallet,
+  ArrowRight, ArrowUpRight, ChartNoAxesCombined, FlaskConical, Layers3, Orbit, Wallet,
 } from "lucide-react";
+import { BasketProposal } from "./basket-proposal";
+import { useEventJournal } from "./use-event-journal";
+import { events } from "../lib/events";
+import { CapitalPreview } from "./capital-preview";
 import { StrategyDialog } from "./dialogs";
 import { PortfolioBuilder } from "./portfolio-builder";
+import { KaminoLending } from "./lending-page";
 import { ModelLab } from "./model-lab";
 import { ManagedVault } from "./managed-vault";
-import { LiveLending, useLending } from "./live-lending";
+import { PnlHistory } from "./pnl-history";
+import { KaminoRateCard, SmartWalletPanel, useLending } from "./live-lending";
 import { applyPlan } from "../lib/composer";
+import { readPaperLedger, savePaperLedger, subscribePaperLedger } from "../lib/paper-ledger";
 import {
   activeRound, allocate, availableForProduct, cohortKey, emptyLedger, groupProducts,
   positionValue, settle, startNextRound, strategies, usd,
@@ -18,18 +26,8 @@ import {
 import { products } from "../lib/products";
 import type { SmartWalletSnapshot } from "../lib/smart-wallet";
 
-const storageKey = "bunnywallet.managed-web.v1";
 const categories = ["All strategies", "Macro", "Technology"] as const;
 type Category = typeof categories[number];
-
-function readLedger(): Ledger {
-  const raw = localStorage.getItem(storageKey);
-  if (raw === null) return emptyLedger();
-  const ledger = JSON.parse(raw) as Ledger;
-  if (ledger.version !== 1 || !Number.isSafeInteger(ledger.cash) ||
-      !Array.isArray(ledger.allocations) || !ledger.outcomes) throw new Error("The saved portfolio could not be read.");
-  return ledger;
-}
 
 export function Website() {
   const { address: walletAddress, rates } = useLending();
@@ -45,49 +43,79 @@ export function Website() {
 
   useEffect(() => {
     const sync = () => {
-      try { setLedger(readLedger()); setLoaded(true); }
+      try { setLedger(readPaperLedger()); setLoaded(true); }
       catch { setLoaded(false); setError("Could not read the paper portfolio in this browser."); }
     };
     sync();
-    const onStorage = (event: StorageEvent) => {
-      if (event.key === storageKey || event.key === null) sync();
-    };
-    window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
+    return subscribePaperLedger(sync);
   }, []);
 
-  async function save(change: (current: Ledger) => Ledger) {
-    const commit = () => {
-      const updated = change(readLedger());
-      localStorage.setItem(storageKey, JSON.stringify(updated));
-      setLedger(updated);
+  useEffect(() => {
+    if (!loaded) return;
+    const openLinkedBuilder = () => {
+      if (window.location.hash === "#risk-builder") setBuilder(true);
     };
-    if (navigator.locks) await navigator.locks.request(storageKey, commit);
-    else commit();
-  }
+    openLinkedBuilder();
+    window.addEventListener("hashchange", openLinkedBuilder);
+    return () => window.removeEventListener("hashchange", openLinkedBuilder);
+  }, [loaded]);
 
+  const save = savePaperLedger;
   const showing = strategies.filter((item) => category === "All strategies" || item.category === category);
   return (
     <>
       <main id="main">
         <section className="content-section dashboard-intro" aria-labelledby="hero-title">
-          <div><h1 id="hero-title">Portfolio overview</h1><p>Smart Wallet, managed prediction vaults and USDC yield.</p></div>
-          <button type="button" className="button outline" onClick={() => setLab(true)}><FlaskConical size={16} /> Model Lab</button>
+          <div><p className="topic-label">Prediction markets</p><h1 id="hero-title">Portfolio</h1>
+            <p>Draft Kalshi baskets, test allocations and manage your Smart Wallet.</p></div>
+          <a className="button dark" href="#baskets">Open Basket Studio <Layers3 size={17} aria-hidden="true" /></a>
         </section>
 
-        <LiveLending onSmartWallet={setSmartWallet} />
+        <nav className="content-section workspace-jump" aria-label="Portfolio sections">
+          <a href="#performance">Performance</a><a href="#baskets">Basket Studio</a><a href="#lending">Smart Wallet</a>
+          <a href="#simulation">Paper portfolio</a><a href="#portfolio">Positions</a><a href="#kamino-lending">Kamino</a>
+        </nav>
+
+        <div className="content-section overview-charts">
+          <PnlHistory ledger={ledger} loaded={loaded} />
+          <KaminoRateCard />
+        </div>
+
+        <div className="content-section lending-grid capital-actions">
+          <section className="vault-card basket-overview" id="baskets" aria-labelledby="basket-title">
+            <div className="vault-card-heading">
+              <h2 id="basket-title">Basket Studio</h2><span className="network-pill">Preview</span>
+            </div>
+            <p className="muted">Draft 3–5 YES or NO positions from Kalshi price history. Basket investment is planned.</p>
+            <Link href="/" className="event-text-link">Find an event <ArrowUpRight size={15} aria-hidden="true" /></Link>
+            <BasketProposal />
+            <details className="underlying basket-funding">
+              <summary>Preview funding</summary>
+              <CapitalPreview />
+            </details>
+          </section>
+          <SmartWalletPanel onSmartWallet={setSmartWallet} />
+        </div>
+
+        <SavedScenarios />
+        <KaminoLending />
+
+        <section className="content-section paper-heading" id="simulation" aria-labelledby="paper-title">
+          <div><h2 id="paper-title">Paper portfolio</h2><p className="muted">Test allocations and settlement with simulated funds.</p></div>
+          <button type="button" className="button outline" onClick={() => setLab(true)}><FlaskConical size={16} aria-hidden="true" /> Research lab</button>
+        </section>
         <ManagedVault ledger={ledger} loaded={loaded} save={save} rates={rates} smartWallet={smartWallet?.owner === walletAddress ? smartWallet : undefined} />
 
         <section className="content-section strategy-section" id="strategies" aria-labelledby="strategy-title">
           <div className="section-heading">
-            <h2 id="strategy-title">Strategies</h2><span className="network-pill">Paper</span>
+            <h2 id="strategy-title">Paper strategies</h2>
           </div>
           <div className="strategy-controls">
             <div className="filter-row" role="group" aria-label="Filter strategies">
               {categories.map((item) => <button key={item} type="button" aria-pressed={category === item}
                 onClick={() => setCategory(item)}>{item}</button>)}
             </div>
-            <button type="button" className="button outline" disabled={!loaded} onClick={() => setBuilder(true)}>
+            <button type="button" className="button outline" id="risk-builder" disabled={!loaded} onClick={() => setBuilder(true)}>
               Build a portfolio <ArrowUpRight size={16} />
             </button>
           </div>
@@ -109,6 +137,7 @@ export function Website() {
           <div className="content-section portfolio-section">
             <div className="section-heading">
               <h2 id="portfolio-title">Direct positions</h2><span className="network-pill">Paper</span>
+              <a className="button plain" href="#performance">P&L history <ArrowUpRight size={15} aria-hidden="true" /></a>
             </div>
             <Portfolio ledger={ledger} loaded={loaded} notice={notice} error={error} onSettle={async (item, scenario, round) => {
               setError("");
@@ -155,6 +184,32 @@ export function Website() {
   );
 }
 
+function SavedScenarios() {
+  const { journal, update } = useEventJournal();
+  const scenarios = Object.values(journal.baskets).sort((first, second) => second.savedAt - first.savedAt);
+  return <section id="saved-scenarios" className="content-section saved-scenarios" aria-labelledby="saved-scenarios-title">
+    <div className="event-panel">
+      <div className="event-panel-heading"><h2 id="saved-scenarios-title">Saved event scenarios</h2><span className="mode-label">Paper preview</span></div>
+      {!scenarios.length && <p className="muted">Save a basket scenario from an event to compare it here.</p>}
+      {scenarios.map((scenario) => {
+        const event = events.find(({ slug }) => slug === scenario.event);
+        if (!event) return null;
+        return <div key={event.slug} className="saved-scenario-row">
+          <Link className="event-text-link" href={`/events/${event.slug}#event-basket`}>{event.title} <ArrowUpRight size={15} aria-hidden="true" /></Link>
+          <span>{usd(scenario.budgetCents)} budget · {usd(scenario.resultCents)} scenario value</span>
+          <button className="button plain" type="button" aria-label={`Remove saved scenario for ${event.title}`} onClick={() => {
+            update((previous) => {
+              const baskets = { ...previous.baskets };
+              delete baskets[event.slug];
+              return { ...previous, baskets };
+            });
+          }}>Remove</button>
+        </div>;
+      })}
+    </div>
+  </section>;
+}
+
 function Portfolio({ ledger, loaded, notice, error, onSettle, onReopen }: {
   ledger: Ledger; loaded: boolean; notice: string; error: string;
   onSettle: (strategy: Strategy, scenario: number, round: number) => Promise<void>;
@@ -182,12 +237,20 @@ function Portfolio({ ledger, loaded, notice, error, onSettle, onReopen }: {
     <>
       <dl className="portfolio-metrics">
         <div><dt>Available paper funds</dt><dd>{loaded ? usd(ledger.cash) : "—"}</dd></div>
-        <div><dt>Open portfolio value</dt><dd>{loaded ? usd(open.reduce((sum, position) => sum + position.value, 0)) : "—"}</dd></div>
+        <div><dt>Open strategy value</dt><dd>{loaded ? usd(open.reduce((sum, position) => sum + position.value, 0)) : "—"}</dd></div>
         <div><dt>Received from settlements</dt><dd>{loaded ? usd(received) : "—"}</dd></div>
       </dl>
       {notice && <p className="notice" role="status">{notice}</p>}
       {error && <p className="error" role="alert">{error}</p>}
-      {loaded && !positions.length && <div className="portfolio-empty">
+      {!!ledger.marketPositions?.length && <section className="position" id="feed-positions" aria-labelledby="feed-positions-title">
+        <h3 id="feed-positions-title">Market positions from the feed</h3>
+        <p className="muted">Paper fills shown at entry cost.</p>
+        {ledger.marketPositions.map((position) => <div className="allocation-line" key={position.id}>
+          <div><strong>{position.title}</strong><span className="label">{position.ticker}</span></div>
+          <span className="allocation-numbers">{position.side} × {position.quantity} · {usd(position.costCents)}</span>
+        </div>)}
+      </section>}
+      {loaded && !positions.length && !ledger.marketPositions?.length && <div className="portfolio-empty">
         <Wallet size={24} strokeWidth={1.6} />
         <div><strong>No allocations yet</strong><p>Choose a strategy to see your first position here.</p></div>
         <a href="#strategies" className="button outline">Browse strategies <ArrowRight size={16} /></a>

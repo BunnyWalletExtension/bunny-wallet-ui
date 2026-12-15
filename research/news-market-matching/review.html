@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BunnyWallet · Duyệt tin và hợp đồng</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f7f6fb;font:15px/1.5 system-ui,sans-serif;color:#29253b}
+main,header{max-width:1200px;margin:auto;padding:20px 3%}header,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{justify-content:space-between;border-bottom:1px solid #dad7ea}b{color:#6843bb}h1{font-size:24px;letter-spacing:-.5px;margin:6px 0}
+button,select,textarea,input{font:inherit;color:inherit;border:1px solid #cbc6dd;border-radius:8px;background:white;padding:9px 12px;max-width:100%}
+button{cursor:pointer}button:hover{border-color:#7856cc}button:disabled{opacity:.45;cursor:default}
+.primary{background:#5b37ad;color:white}#pick,#filter{flex:1;min-width:min(230px,100%)}
+article,section{padding:20px;border-radius:12px;background:white;margin:15px 0;border:1px solid #e7e3ef}
+article{background:#ece6ff}small,.meta{color:#635d76;font-size:13px}#quote{font-size:20px;line-height:1.4;margin:8px 0}
+#alert{color:#983029;font-weight:600}details{margin:8px 0}summary{cursor:pointer}summary strong{overflow-wrap:anywhere}
+.group{border-top:1px solid #e9e6f1;padding:10px 0}.group>details{flex:1;min-width:220px}p{margin:8px 0}
+.contract{border-left:3px solid #d4c6f6;padding:8px 12px;margin:14px 0;overflow-wrap:anywhere}
+.contract .row,.spread{justify-content:space-between}textarea{width:100%;margin:4px 0 12px;display:block}
+fieldset{border:0;margin:0;padding:0}label{display:block}details p{font-size:14px}
+[hidden]{display:none!important}a{color:#5737a3}#hints{border-top:1px solid #d1c5ec;padding-top:12px;margin-top:12px}
+#badges span{display:inline-block;border-radius:6px;background:#fff;padding:3px 8px;margin:3px 4px 3px 0;font-size:13px}
+#actions{position:sticky;bottom:0;padding:12px 0;background:#f7f6fb;border-top:1px solid #d9d6e7}
+#alert:empty{margin:0}#queue{color:#5737a3}#overview{background:#f7f6fb;border-radius:8px;padding:10px}
+#overview+.row{margin:10px 0}#actions{padding-bottom:max(12px,env(safe-area-inset-bottom))}
+textarea{scroll-margin-bottom:150px}#date{font-variant-numeric:tabular-nums}
+.override{font-size:13px;color:#784900}#pick{width:0}#state{font-size:14px}#progress{font-variant-numeric:tabular-nums}
+@media(max-width:680px){.group>details{flex-basis:100%}article,section{padding:14px}header{padding:12px 3%}#quote{font-size:17px}}
+</style>
+<header><b id="title">BunnyWallet · Duyệt nhãn độc lập</b><span id="progress"></span>
+<div class="row"><button id="import">Mở bản đã lưu</button><input hidden type="file" accept=".json" id="upload"><button id="export">Xuất JSON</button></div></header>
+<main>
+<div class="row"><select id="queue" hidden aria-label="Danh sách duyệt"></select><select id="pick" aria-label="Chọn tin"></select><button id="prev">← Trước</button><button id="next">Sau →</button><button id="pending">Tin chưa duyệt</button></div>
+<article><div class="row spread"><span id="scope" class="meta"></span><a id="source" hidden target="_blank" rel="noopener noreferrer"></a></div><p lang="en" id="quote"></p><div id="date" class="meta"></div>
+<div id="hints" hidden><b id="proposal"></b><p id="reason"></p><div id="badges"></div></div></article>
+<details><summary>Quy ước chấm và phạm vi kiểm tra</summary>
+<p><b>2 · Trực tiếp</b> Đúng chủ thể, kỳ và có đủ dữ kiện đối chiếu điều kiện cụ thể, kể cả khi bài phản bác YES.</p>
+<p><b>1 · Gián tiếp</b> Có liên hệ cụ thể hoặc chỉ đủ căn cứ ở cấp sự kiện. <b>0 · Không khớp</b> Sai kỳ, sai biến số hoặc chỉ chung từ khóa.</p>
+<p>Mở từng nhóm để đọc điều khoản và chấm ngoại lệ cho từng ticker. Điểm nhóm áp dụng cho mọi hợp đồng của sự kiện trong catalog. Lựa chọn riêng của ticker được ưu tiên.</p>
+<p>Khi thiếu căn cứ cho kết luận, chọn “Chưa đủ dữ liệu” cho tin. Khi mọi điểm đều bằng 0, kiểm tra toàn bộ catalog trước khi xác nhận. Dùng nút xuất JSON để giữ bản sao sau khi duyệt.</p></details>
+<section>
+<div class="row spread"><strong id="count"></strong><div class="row"><button id="zeros" hidden></button><button id="toggle"></button></div></div>
+<p id="overview" hidden></p>
+<div class="row"><input id="filter" placeholder="Tìm sự kiện, ticker hoặc câu hỏi" aria-label="Tìm hợp đồng"><button id="zero">Chấm 0 cho nhóm còn trống đang hiện</button></div>
+<div id="groups"></div>
+</section>
+<section>
+<label>Trích đúng đoạn làm căn cứ trong tin <button id="copy">Dùng cả tin</button><textarea id="evidence" rows="2"></textarea></label>
+<label>Ghi chú (không bắt buộc)<textarea id="note" rows="2"></textarea></label>
+<div class="row"><select id="coverage" aria-label="Phạm vi duyệt"><option value="pool">Đã soát các cặp được chọn</option><option value="snapshot">Đã soát toàn bộ catalog</option><option value="unknown">Chưa đủ dữ liệu</option></select>
+<button id="reset" hidden>Khôi phục gợi ý</button></div>
+</section>
+<div id="actions"><div class="row"><button class="primary" id="done">Xác nhận và tiếp tục</button><button id="unknown" hidden>Chưa đủ dữ liệu</button><button id="negative" hidden>Đã soát hết · Không khớp</button><span id="state"></span></div>
+<p id="alert" role="status"></p>
+</div>
+</main>
+<script>
+const data=__REVIEW_DATA__;
+const id=name=>document.getElementById(name);
+const assisted=!!data.suggestions,mode=assisted?'assisted':'blind';
+const storeKey='bunny-review-'+(data.assistVersion||data.version);
+const lookup=new Map(data.questions.map(q=>[q.query_id,q]));
+const priority=(data.queue||[]).map(key=>lookup.get(key));
+let questions,records={}, full=false, zeros=false, index=0, byEvent, poolEvents, visible, lastTick=Date.now();
+const question=()=>questions[index];
+function draft(q){
+ const hint=data.suggestions?.[q.query_id];
+ if(!hint)return {events:{},exceptions:{},seconds:0,coverage:'pool'};
+ const events=Object.fromEntries(q.pool.map(k=>[data.documents[k].event_ticker,0]));
+ return {events:{...events,...hint.events},exceptions:{...hint.exceptions},seconds:0,coverage:hint.coverage,
+         note:hint.note,evidence:hint.evidence,complete:false};
+}
+const current=()=>records[question().query_id]??=draft(question());
+const node=(tag,txt,cls='')=>{const e=document.createElement(tag);e.textContent=txt;e.className=cls;return e};
+const seriesNames={KXCPI:'CPI theo tháng',KXCPIYOY:'CPI theo năm',KXFED:'Cận trên lãi suất Fed',
+ KXFEDDECISION:'Mức điều chỉnh lãi suất Fed',KXGOVSHUTLENGTH:'Thời gian đóng cửa chính phủ Mỹ'};
+const time=value=>new Date(value).toISOString().slice(0,19).replace('T',' ')+' UTC';
+const hasPositive=r=>[...byEvent].some(([ev,docs])=>docs.some(k=>(r.exceptions[k]??r.events[ev])>0));
+const notify=message=>{id('alert').textContent=message};
+function save(){
+ try{localStorage.setItem(storeKey,JSON.stringify(records))}catch{notify('Trình duyệt chặn lưu cục bộ. Hãy xuất JSON trước khi đóng.')}
+ const count=questions.filter(q=>records[q.query_id]?.complete).length;
+ id('progress').textContent=count+' / '+questions.length+' đã duyệt';
+ const r=current();
+ id('pick').options[index].text=optionText(question(),index);
+ id('state').textContent=(r.complete?'Đã xác nhận':'Bản nháp')+(r.coverage==='unknown'?' · Chưa đủ dữ liệu':'');
+ if(assisted){
+  const positive=hasPositive(r);
+  id('done').textContent=r.coverage==='unknown'?'Xác nhận thiếu dữ liệu':positive?'Xác nhận và tiếp tục':
+    full?'Đã soát hết · Không khớp':'Kiểm tra toàn bộ catalog';
+  id('unknown').hidden=r.coverage==='unknown';
+  id('negative').hidden=!full||(!positive&&r.coverage!=='unknown');
+ }
+}
+function change(){
+ current().complete=false;notify('');save()
+}
+function gradeMenu(dict,key,placeholder){
+ const menu=node('select','');menu.setAttribute('aria-label',key);
+ menu.add(new Option(placeholder,''));
+ ['0 · Không khớp','1 · Gián tiếp','2 · Trực tiếp'].forEach((label,i)=>menu.add(new Option(label,i)));
+ menu.value=dict[key]??'';
+ menu.onchange=()=>{
+  if(menu.value==='')delete dict[key];else dict[key]=Number(menu.value);
+  if(assisted&&current().coverage==='unknown')id('coverage').value=current().coverage='pool';
+  change();
+  const ev=data.documents[key]?.event_ticker||key;
+  updateOverrides(menu.closest('.group'),ev);
+ };
+ return menu
+}
+function contract(key){
+ const d=data.documents[key],box=node('div','','contract'),line=node('div','','row');
+ line.append(node('strong',d.ticker),gradeMenu(current().exceptions,key,'Theo điểm nhóm'));
+ box.append(line,node('p',d.title),node('p',d.rules_primary));
+ if(d.rules_secondary){
+  const more=node('details','');
+  more.append(node('summary','Điều khoản phụ'),node('p',d.rules_secondary));box.append(more)
+ }
+ return box
+}
+function updateOverrides(row,ev){
+ const note=row.querySelector('.override');
+ const overrides=byEvent.get(ev).filter(k=>k in current().exceptions);
+ note.textContent=overrides.map(k=>data.documents[k].ticker+' → '+current().exceptions[k]).join(' · ');
+ note.hidden=!overrides.length
+}
+function showGroups(){
+ const filter=id('filter').value.trim().toLowerCase();
+ const r=current();
+ const events=full?[...byEvent.keys()].sort():[...poolEvents];
+ if(assisted&&!full)for(const ev of byEvent.keys()){
+  if(!poolEvents.has(ev)&&(r.events[ev]!=null||byEvent.get(ev).some(k=>k in r.exceptions)))events.push(ev)
+ }
+ const muted=ev=>r.events[ev]===0&&!byEvent.get(ev).some(k=>k in r.exceptions);
+ const hiddenCount=events.filter(muted).length;
+ id('zeros').hidden=!assisted||full||!!filter||!hiddenCount;
+ id('zeros').textContent=(zeros?'Ẩn':'Xem')+' '+hiddenCount+' nhóm điểm 0';
+ if(assisted&&!full)events.sort((a,b)=>Number(muted(a))-Number(muted(b)));
+ visible=events.filter(ev=>(!assisted||full||zeros||filter||!muted(ev))&&byEvent.get(ev).some(k=>{
+  const doc=data.documents[k];return (doc.ticker+' '+doc.title+' '+seriesNames[doc.series]).toLowerCase().includes(filter)
+ }));
+ id('toggle').textContent=full?'Về danh sách đã chọn':'Xem toàn bộ catalog';
+ id('count').textContent=visible.length+' / '+events.length+' nhóm · '+question().pool.length+' cặp trong mẫu';
+ id('overview').hidden=!full;
+ id('zero').hidden=!visible.some(ev=>r.events[ev]==null);
+ const root=id('groups');root.replaceChildren();
+ if(!visible.length)root.append(node('p',filter?'Không tìm thấy nhóm phù hợp.':'Các nhóm trong mẫu đều có điểm 0. Hãy kiểm tra toàn bộ catalog trước khi xác nhận.','meta'));
+ for(const event of visible){
+  const row=node('div','','row group'),details=node('details',''),summary=node('summary','');
+  const docs=byEvent.get(event);
+  const family=seriesNames[data.documents[docs[0]].series];
+  summary.append(node('strong',family||event),node('small',' · '+event+' · '+docs.length+' hợp đồng'),node('div','','override'));
+  details.append(summary,node('p',data.documents[docs[0]].title,'meta'));
+  details.ontoggle=()=>{if(details.open&&details.childElementCount===2)for(const k of docs)details.append(contract(k))};
+  row.append(details,gradeMenu(current().events,event,'Chưa chấm'));root.append(row);updateOverrides(row,event)
+ }
+}
+function openQuestion(i){
+ index=i;full=false;zeros=false;id('pick').selectedIndex=i;id('filter').value='';notify('');lastTick=Date.now();
+ const q=question(),r=current(),ids=data.snapshots[q.snapshot_id];
+ id('scope').textContent=(q.track==='A_diagnostic'?'Catalog dựng lại':'Kèo mở khi đọc lại')+' · '+ids.length+' hợp đồng';
+ id('quote').textContent=q.text;
+ id('date').textContent='Mốc tra cứu '+time(q.as_of)+' · '+(q.published_at?'Giờ đăng '+time(q.published_at):'Giờ đăng chưa xác minh');
+ for(const key of ['evidence','note','coverage'])id(key).value=r[key]||'';
+ id('prev').disabled=i===0;id('next').disabled=i===questions.length-1;
+ byEvent=new Map();
+ for(const k of ids){const ev=data.documents[k].event_ticker;if(!byEvent.has(ev))byEvent.set(ev,[]);byEvent.get(ev).push(k)}
+ poolEvents=new Set(q.pool.map(k=>data.documents[k].event_ticker));
+ const series=new Map();
+ for(const docs of byEvent.values()){
+  const name=data.documents[docs[0]].series;
+  series.set(name,(series.get(name)||0)+1);
+ }
+ id('overview').textContent=[...series].map(([key,n])=>(seriesNames[key]||key)+' × '+n+' nhóm').join(' · ');
+ if(assisted){
+  const h=data.suggestions[q.query_id],n=Object.keys(h.events).length;
+  const status=h.coverage==='unknown'?'Chưa đủ dữ liệu':n?n+' nhóm liên quan':'Chưa thấy kèo phù hợp';
+  id('proposal').textContent='Gợi ý ban đầu · '+status;
+  id('reason').textContent=h.note;
+  id('badges').replaceChildren(...[h.selection,...h.flags].filter(Boolean).map(t=>node('span',t)));
+  id('source').hidden=!/^https?:\/\//.test(h.url);
+  id('source').href=id('source').hidden?'':h.url;
+  id('source').textContent=h.publisher+' ↗';
+  if(!q.published_at&&h.reported)id('date').textContent+=' · RSS '+time(h.reported)
+ }
+ showGroups();save();window.scrollTo(0,0)
+}
+function nextPending(){
+ const n=questions.length;
+ for(let step=1;step<=n;step++){
+  const i=(index+step)%n;
+  if(!records[questions[i].query_id]?.complete){openQuestion(i);return}
+ }
+ notify('Đã hoàn tất. Xuất JSON để chấm điểm.')
+}
+function finish(){
+ const r=current(),q=question();
+ if(r.coverage!=='unknown'){
+  const all=data.snapshots[q.snapshot_id],grade=k=>r.exceptions[k]??r.events[data.documents[k].event_ticker];
+  const missing=(r.coverage==='snapshot'?all:q.pool).find(k=>grade(k)==null);
+  if(missing)return notify('Còn thiếu điểm cho '+data.documents[missing].ticker);
+  const positive=all.some(k=>grade(k)>0);
+  if(!positive&&r.coverage!=='snapshot')return notify('Cần kiểm tra toàn bộ catalog để xác nhận tin không khớp.');
+  if(positive&&(!r.evidence?.trim()||!q.text.includes(r.evidence.trim())))return notify('Cần đoạn trích có trong tin.');
+ }
+ r.complete=true;save();nextPending()
+}
+function noMatch(){
+ if(!full){toggleCatalog();return}
+ if(!confirm('Bạn đã kiểm tra toàn bộ '+byEvent.size+' nhóm trong catalog? Mọi điểm của tin này sẽ được đặt về 0.'))return;
+ current().events=Object.fromEntries([...byEvent.keys()].map(ev=>[ev,0]));
+ current().exceptions={};
+ id('coverage').value=current().coverage='snapshot';
+ showGroups();finish()
+}
+id('done').onclick=()=>{
+ const r=current();
+ if(assisted&&r.coverage!=='unknown'&&!hasPositive(r))return noMatch();
+ finish()
+};
+id('negative').onclick=noMatch;
+id('unknown').onclick=()=>{
+ id('coverage').value=current().coverage='unknown';change();
+ notify('Lượt này sẽ được loại khỏi điểm chất lượng khi bạn xác nhận.')
+};
+id('reset').onclick=()=>{
+ if(!confirm('Khôi phục gợi ý ban đầu và bỏ thay đổi cho tin này?'))return;
+ records[question().query_id]={...draft(question()),seconds:current().seconds};openQuestion(index)
+};
+id('zero').onclick=()=>{
+ const r=current(),empty=visible.filter(ev=>r.events[ev]==null);
+ if(empty.length&&confirm('Gán 0 cho '+empty.length+' nhóm còn trống? Các điểm riêng từng ticker vẫn có hiệu lực.')){
+  for(const ev of empty)r.events[ev]=0;showGroups();change()
+ }
+};
+function toggleCatalog(){
+ full=!full;id('filter').value='';showGroups();save();
+ id('count').scrollIntoView({block:'start'})
+}
+id('toggle').onclick=toggleCatalog;
+id('zeros').onclick=()=>{zeros=!zeros;showGroups()};
+id('filter').oninput=showGroups;
+id('copy').onclick=e=>{e.preventDefault();id('evidence').value=current().evidence=question().text;change()};
+for(const key of ['note','evidence','coverage'])id(key).oninput=()=>{current()[key]=id(key).value;change()};
+id('prev').onclick=()=>openQuestion(index-1);id('next').onclick=()=>openQuestion(index+1);id('pending').onclick=nextPending;
+id('pick').onchange=()=>openQuestion(id('pick').selectedIndex);
+id('export').onclick=()=>{
+ const blob=new Blob([JSON.stringify({version:data.version,mode,assistVersion:data.assistVersion,records})],{type:'application/json'});
+ const a=node('a','');a.href=URL.createObjectURL(blob);a.download=assisted?'bunny-assisted.json':'bunny-review.json';a.click();
+ setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+};
+id('import').onclick=()=>id('upload').click();
+id('upload').onchange=async()=>{
+ try{
+  const imported=JSON.parse(await id('upload').files[0].text());
+  if(imported.version!==data.version||(imported.mode||'blind')!==mode||imported.assistVersion!==data.assistVersion||
+     !imported.records||!Object.entries(imported.records).every(([k,r])=>lookup.has(k)&&r.events&&r.exceptions))throw Error();
+  if(confirm('Thay bản đang duyệt bằng dữ liệu trong tệp đã chọn?')){records=imported.records;activateList()}
+ }catch{notify('Tệp không hợp lệ hoặc khác phiên bản.')}
+ finally{id('upload').value=''}
+};
+for(const event of ['pointerdown','keydown','scroll'])document.addEventListener(event,()=>{
+ const now=Date.now();if(!document.hidden&&!current().complete)current().seconds+=Math.min(30,(now-lastTick)/1000);
+ lastTick=now
+},{passive:true});
+try{records=JSON.parse(localStorage.getItem(storeKey)||'{}')}catch{}
+const optionText=(q,i)=>(records[q.query_id]?.complete?'✓ ':'')+(i+1)+' · '+q.track[0]+' · '+q.text.slice(0,78);
+function activateList(){
+ questions=id('queue').value==='priority'?priority:data.questions;
+ id('pick').replaceChildren(...questions.map((q,i)=>new Option(optionText(q,i),i)));
+ openQuestion(Math.max(0,questions.findIndex(q=>!records[q.query_id]?.complete)))
+}
+if(assisted){
+ document.title=id('title').textContent='BunnyWallet · Duyệt có gợi ý';
+ for(const key of ['queue','hints','reset'])id(key).hidden=false;
+ if(priority.length)id('queue').add(new Option(priority.length+' tin ưu tiên','priority'));
+ id('queue').add(new Option('Tất cả '+data.questions.length+' lượt','all'));
+ id('queue').onchange=activateList
+}
+activateList()
+</script></html>

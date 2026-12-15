@@ -77,13 +77,6 @@ function baseRate(value: string, units: number) {
   return { baseRate: rate, observedAt: Date.now() };
 }
 
-const jupiterRate = cacheMarketData(async () => {
-  const tokens = await json<JupiterToken[]>(`${JUPITER_API}/tokens`, { headers: jupiterHeaders() });
-  const pool = tokens.find(({ address, assetAddress }) => address === JUPITER_SHARES && assetAddress === USDC_MINT);
-  if (!pool) throw new Error("Jupiter USDC pool unavailable");
-  return baseRate(pool.supplyRate, 10_000);
-});
-
 const kaminoMetrics = cacheMarketData(async () => {
   const metrics = await json<KaminoMetrics>(`${KAMINO_API}/kvaults/vaults/${KAMINO_VAULT}/metrics`);
   return { ...metrics, rate: baseRate(metrics.apyActual, 1) };
@@ -126,23 +119,22 @@ async function walletBalance(wallet: PublicKey) {
 export async function liveLending(wallet?: PublicKey): Promise<LiveLending> {
   const metrics = kaminoMetrics();
   const optional = <T,>(value: Promise<T>) => value.catch(() => null);
-  const [jupiter, kamino, available, jupiterUser, kaminoUser] = await Promise.all([
-    optional(jupiterRate()), optional(metrics.then(({ rate }) => rate)),
+  const [kamino, available, jupiterUser, kaminoUser] = await Promise.all([
+    optional(metrics.then(({ rate }) => rate)),
     wallet ? optional(walletBalance(wallet)) : null,
     wallet ? optional(jupiterPosition(wallet)) : null,
     wallet ? optional(kaminoPosition(wallet, metrics)) : null,
   ]);
-  const rates = { jupiter, kamino };
+  const rates = { jupiter: null, kamino };
   return wallet ? { rates, wallet: wallet.toBase58(), available, positions: { jupiter: jupiterUser, kamino: kaminoUser } } : { rates };
 }
 
 export async function idleLendingSnapshot(wallet: PublicKey): Promise<LiveLending> {
-  const [available, jupiter, kamino] = await Promise.all([
+  const [available, kamino] = await Promise.all([
     walletBalance(wallet),
-    jupiterRate().catch(() => null),
     kaminoMetrics().then(({ rate }) => rate).catch(() => null),
   ]);
-  return { wallet: wallet.toBase58(), available, rates: { jupiter, kamino } };
+  return { wallet: wallet.toBase58(), available, rates: { jupiter: null, kamino } };
 }
 
 export class LendingUnavailable extends Error {}

@@ -1,19 +1,26 @@
-# Kế hoạch phát triển website BunnyWallet cho danh mục dự đoán được quản lý
+# BunnyWallet · Discover và danh mục dự đoán trên Solana
 
-BunnyWallet sẽ là website để người dùng phân bổ vốn vào **chiến lược thị trường dự đoán đã được quản lý**. Đội vận hành chọn các vị thế YES/NO, tỷ trọng, giới hạn rủi ro và kỳ đầu tư. Người dùng chọn chiến lược, nhập số vốn, xem rủi ro, theo dõi hoạt động quản lý và yêu cầu nhận lại tiền theo điều khoản đã duyệt.
+BunnyWallet kết nối tin sự kiện với các hợp đồng dự đoán trên Kalshi. Người dùng có thể khám phá tin, xem kèo liên quan, thử rổ dự đoán, theo dõi danh mục và quản lý USDC.
 
-**Phạm vi MVP đề xuất** gồm hai chiến lược, danh mục theo kỳ và vòng đời đầu tư bằng tiền mô phỏng. Mục tiêu trong sáu tuần là chạy được luồng từ chọn chiến lược đến nhận tiền tất toán trên website. Giao dịch và lưu ký tiền thật có mốc nghiệm thu riêng.
+[Đặc tả sản phẩm](BUNNYWALLET_PRODUCT_SPEC.md) · [Kết quả benchmark](research/news-market-matching/results/README.md) · [Roadmap truy xuất](BUNNYWALLET_NEWS_MODEL_ROADMAP.md) · [Chạy thử Discover](research/news-market-matching/STAGE5.md)
 
 ## Chạy website thử nghiệm
+
+Dùng Node.js từ 22.18 và npm.
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Mở [trang chủ BunnyWallet](http://localhost:3000) để xem cách Smart Wallet, Managed Vault và lending hoạt động cùng nhau. Vào [dashboard](http://localhost:3000/app) để mở hai chiến lược mẫu, xem trước phân bổ, theo dõi Portfolio và tất toán mô phỏng. Trang [Lending](http://localhost:3000/lending) phục vụ gửi, rút và so sánh lãi suất USDC. Mục **Markets** trong ứng dụng đọc dữ liệu công khai từ Kalshi qua API của website. Danh mục mẫu dùng giá và kết quả mô phỏng. Chạy `npm test` để kiểm tra sổ cái và `npm run build` để tạo bản production.
+Mở [Discover](http://localhost:3000) để xem tin và hợp đồng liên quan. Vào [dashboard](http://localhost:3000/app) để xem phân bổ, theo dõi Portfolio và thử tất toán mô phỏng. [Kamino lending](http://localhost:3000/app#kamino-lending) sử dụng ví trên Solana Mainnet. Smart Wallet thử nghiệm dùng Devnet.
+
+Dùng `npm run check`, `npm test` và `npm run build` để kiểm tra kiểu, chạy kiểm thử và tạo bản production. Website có thể chạy độc lập với dịch vụ Python. Nhánh xếp hạng thử nghiệm trên máy chủ mặc định tắt. Các tệp ở `../output/` và các dự án cùng workspace chỉ có trên máy phát triển.
 
 Trong mỗi chiến lược, **Basket** tham gia trực tiếp theo vị thế mẫu, **Risk tranches** chia một pool mô phỏng 5.000 USD theo tỷ lệ Senior 60%, Mezzanine 25%, Junior 15%, còn **Earn Note** dùng phần lãi mô hình để mua hợp đồng. Giả định Earn Note tích lũy lãi 30 ngày ở APY 5% trước giai đoạn dự đoán. Khi tất toán, pool hoàn vốn theo thứ tự Senior, Mezzanine, Junior, rồi chia lợi nhuận còn lại theo mức trần 3% cho Senior và 8% cho Mezzanine trước khi Junior nhận phần dư. Đây là tham số minh họa của demo. Portfolio đối chiếu tiền nhận theo từng sản phẩm và có thể mở kỳ mới sau khi tất toán, vẫn giữ lịch sử từng kỳ.
+
+<details>
+<summary>Kế hoạch MVP ban đầu cho danh mục được quản lý</summary>
 
 ## 1. Mô hình sản phẩm
 
@@ -85,13 +92,13 @@ Ví dụ mô phỏng, một kỳ nhận 1.000 USDC và nhà đầu tư góp 100 
 - Chuyển bộ đọc Kalshi và phép tính theo độ sâu có ca kiểm thử. Dựng luồng kiểm tra độc lập **đọc market → báo giá → tạo lệnh mô phỏng → ghi fill**.
 - Chốt trạng thái kỳ và ma trận phân quyền vận hành. Chạy thử một kỳ có hai nhà đầu tư để phát hiện lỗi chia tiền trước khi mở rộng giao diện.
 
+</details>
+
+## Tính năng của website
+
 ### USDC lending trên Solana Mainnet
 
-Dashboard hiển thị mức lãi cơ sở từ Jupiter Lend USDC Earn và Kamino Earn Steakhouse USDC. Phần so sánh loại trừ ưu đãi. Lãi suất thay đổi theo giao thức.
-
-Mở trang **Lending** ở `/lending`. Mục **Auto lending** tính USDC có thể gửi sau khi trừ mức giữ lại trong ví, rồi chọn giao thức có lãi cơ sở cao nhất trong các báo giá còn hiệu lực và tương thích với ví. Khi bấm **Lend idle USDC**, máy chủ đọc lại số dư và tính lại lộ trình trước khi dựng giao dịch chưa ký. Ví ký và phát lệnh. Mục **Your positions** giữ thao tác rút Jupiter theo số tiền hoặc rút toàn bộ cổ phần Kamino đang giữ trong ví. Với cổ phần Kamino đã stake, dùng giao diện Kamino.
-
-Biểu đồ **Interest estimate** dùng lãi suất cơ sở tại thời điểm xem và phép tính lãi đơn cho 30 ngày, 90 ngày hoặc một năm. Khi chưa có lộ trình từ ví, biểu đồ dùng số tiền ví dụ 1.000 USDC.
+Đường dẫn `/lending` chuyển đến `/app#kamino-lending`. Các khoản gửi mới dùng Kamino Earn Steakhouse USDC. Máy chủ kiểm tra số dư và phần USDC cần giữ lại trước khi chuẩn bị giao dịch để ví ký. Mục **Your positions** hỗ trợ rút các vị thế Jupiter cũ và rút toàn bộ cổ phần Kamino đang giữ trong ví. Với cổ phần đã stake, dùng giao diện Kamino.
 
 `SOLANA_MAINNET_RPC_URL` có thể trỏ tới RPC Mainnet riêng nếu cần hạn mức cao hơn RPC mặc định. `JUPITER_API_KEY` là khóa máy chủ tùy chọn cho API Jupiter. Sau khi kết nối, máy chủ dùng địa chỉ công khai để đọc vị thế trên cả hai giao thức. Chữ ký giao dịch luôn do ví cấp.
 
@@ -120,6 +127,14 @@ Sau khi xác nhận, vốn đã phân bổ được giữ trong kỳ. Vốn nạ
 ### Phân tích rủi ro và gợi ý phân bổ
 
 Mở **Dependence review** trong chiến lược hoặc chọn 2–5 thị trường tại **Markets** để xem tín hiệu phụ thuộc giữa các cặp. Bộ phân tích dùng câu hỏi, nhóm sự kiện Kalshi và các yếu tố liên quan nếu đã được khai báo. Điểm số là quy tắc sàng lọc, chưa phải tương quan thống kê từ giá lịch sử.
+
+Mở **Markets → Propose a basket**, chọn số vị thế và khoảng thời gian các hợp đồng còn mở. Có thể giới hạn theo Kalshi series ticker. Bộ chọn tự lấy market nhị phân còn mở có đủ lịch sử, thử tổ hợp 3–5 vị thế YES/NO và tối ưu tỷ trọng từ tương quan có dấu co về 0. Mỗi event góp tối đa một leg. Tỷ trọng mỗi leg nằm trong 10–50% và tổng bằng 100%. Mỗi cặp cần ít nhất 24 biến động giờ trùng trong cửa sổ 72 giờ. Dữ liệu live dùng giá YES khớp cuối giờ và báo mốc chấm cùng độ phủ. Kết quả là một **draft** có thể tải về để duyệt.
+
+Trong menu **Signals**, tùy chọn **Price, volume and correlation · research preview** chạy ba LightGBM Kalshi trên 48 giờ trước mốc đề xuất. API đọc các trang tới hết cursor và lấy nến theo lô tối đa 100 hợp đồng. Mỗi tiến trình lưu tín hiệu theo giờ hoàn tất và phiên bản model. Các yêu cầu trùng dùng chung tín hiệu và tương quan đã tính. Bộ chọn mở rộng nhiều phương án và chỉ tính cặp cần xét. Web tối ưu biến động ở số chân đã chọn; replay Balanced còn xét phí, spread, tập trung và kịch bản tất toán.
+
+Khi web đang chạy, dùng `npm run signals:warm` để chuẩn bị trước các tín hiệu cho cửa sổ kỳ hạn 45 ngày, hoặc `npm run signals:warm -- --watch` để cập nhật theo giờ. Đặt `BUNNY_WEB_ORIGIN` khi server dùng địa chỉ khác localhost:3000. Cache nằm trong bộ nhớ từng tiến trình web, khởi động lại sẽ nạp lại. Endpoint cũng tự nạp những mã còn thiếu khi người dùng yêu cầu.
+
+So sánh baseline với LightGBM dùng 48 giờ sau cutoff, chạy lại chính bộ chọn của website trên dữ liệu Kalshi lưu trữ. Chi tiết, lệnh chạy và giới hạn replay nằm trong báo cáo nghiên cứu. Tệp cục bộ `../output/senthos-reproduction/README.md`, mục 8
 
 **Build a portfolio** tạo phương án phân bổ mô phỏng dựa trên ngân sách, mục tiêu, kỳ hạn tối đa và mức lỗ chấp nhận trong kịch bản các vị thế đồng thời thua. Trình gợi ý xét tối đa 60% ngân sách cho mỗi chiến lược, tính theo từng tầng và giữ lại tiền mặt khi cần. Xác nhận ghi toàn bộ phương án vào sổ cái mô phỏng trong một lần cập nhật.
 

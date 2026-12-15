@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { ArrowDown, ArrowRight, Layers3, Wallet } from "lucide-react";
 import { products, tiers } from "../lib/products";
-import { lenders, planIdleLending, type LiveLending as LendingSnapshot } from "../lib/lending";
+import { depositLender, lenders, planIdleLending, type LiveLending as LendingSnapshot } from "../lib/lending";
 import { managedAmounts, type SmartWalletSnapshot } from "../lib/smart-wallet";
 import { budgetCents, MINIMUM, strategies, usd, type Ledger } from "../lib/strategies";
 import {
@@ -121,7 +121,7 @@ export function ManagedVault({ ledger, loaded, save, smartWallet, rates }: {
   const sample = quoteVault({ ...ledger, vault: { available: 100_000, receipts: [], transfers: [] } }, objective, horizon);
   const userBudget = smartWallet && budget?.owner === smartWallet.owner ? budget.value : "";
   const projected = smartWallet?.initialized ? managedAmounts(smartWallet.usdc, exposure, userBudget) : undefined;
-  const destination = rates && projected ? planIdleLending({ rates, available: projected.idle }, "0") : null;
+  const destination = rates && projected ? planIdleLending({ rates, available: projected.idle }, "0", [depositLender]) : null;
   const visualExposure = projected && Number(smartWallet?.usdc) > 0
     ? Number(projected.prediction) / Number(smartWallet?.usdc) * 100 : exposure;
 

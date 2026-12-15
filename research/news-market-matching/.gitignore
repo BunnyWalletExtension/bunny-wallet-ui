@@ -1,0 +1,10 @@
+/.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+/checkpoints/
+/vectors/
+/benchmark-v*/
+/bunny-*.json
+/submitted.json
