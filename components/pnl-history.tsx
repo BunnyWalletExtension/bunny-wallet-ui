@@ -59,7 +59,7 @@ function drawPlot(canvas: HTMLCanvasElement, days: DailyPnl[], mode: ChartMode, 
   if (mode === "pnl") {
     const barWidth = Math.min(21, plotWidth / days.length * .62);
     values.forEach((value, index) => {
-      pen.fillStyle = value < 0 ? "#ed91a9" : value > 0 ? "#73ddc9" : "#4d536c";
+      pen.fillStyle = value < 0 ? "#ff7585" : value > 0 ? "#5ae0a0" : "#4d536c";
       pen.globalAlpha = index === selected ? 1 : .75;
       pen.fillRect(x(index) - barWidth / 2, Math.min(y(value), zero), barWidth, Math.max(1, Math.abs(y(value) - zero)));
     });
@@ -70,11 +70,11 @@ function drawPlot(canvas: HTMLCanvasElement, days: DailyPnl[], mode: ChartMode, 
       else pen.lineTo(x(index), y(value));
     });
     const fill = pen.createLinearGradient(0, TOP, 0, TOP + plotHeight);
-    fill.addColorStop(0, "#b0a1ff3d");
-    fill.addColorStop(1, "#8470f008");
+    fill.addColorStop(0, "#5ae0a043");
+    fill.addColorStop(1, "#5ae0a004");
     pen.beginPath(); trace(); pen.lineTo(x(values.length - 1), zero); pen.lineTo(x(0), zero); pen.closePath();
     pen.fillStyle = fill; pen.fill();
-    pen.beginPath(); trace(); pen.strokeStyle = "#b9acff"; pen.lineWidth = 2;
+    pen.beginPath(); trace(); pen.strokeStyle = "#63e7b0"; pen.lineWidth = 2;
     pen.lineJoin = "round"; pen.stroke();
   }
 
@@ -89,15 +89,15 @@ function drawPlot(canvas: HTMLCanvasElement, days: DailyPnl[], mode: ChartMode, 
   }
 
   pen.lineWidth = 1;
-  pen.strokeStyle = "#827bb1";
+  pen.strokeStyle = "#7b9b98";
   pen.setLineDash([3, 4]);
   pen.beginPath(); pen.moveTo(x(selected), TOP); pen.lineTo(x(selected), height - BOTTOM); pen.stroke();
   pen.setLineDash([]);
   pen.beginPath(); pen.arc(x(selected), y(values[selected]), 4.5, 0, Math.PI * 2);
-  pen.fillStyle = "#efebff"; pen.fill();
+  pen.fillStyle = "#c2fa74"; pen.fill();
 }
 
-export function PnlHistory({ ledger, loaded }: { ledger: Ledger; loaded: boolean }) {
+export function PnlHistory({ ledger }: { ledger: Ledger }) {
   const [now, setNow] = useState<number>();
   const [range, setRange] = useState<PnlRange>(30);
   const [mode, setMode] = useState<ChartMode>("cumulative");
@@ -111,7 +111,7 @@ export function PnlHistory({ ledger, loaded }: { ledger: Ledger; loaded: boolean
     return () => window.clearInterval(timer);
   }, []);
 
-  const history = loaded && now !== undefined ? pnlHistory(ledger, range, now) : null;
+  const history = now !== undefined ? pnlHistory(ledger, range, now) : null;
   const days = history?.days;
   const last = days?.at(-1);
   const selectedIndex = days?.findIndex(({ day }) => day === selectedDay) ?? -1;
@@ -128,28 +128,25 @@ export function PnlHistory({ ledger, loaded }: { ledger: Ledger; loaded: boolean
     return () => observer.disconnect();
   }, [days, mode, selected]);
 
-  return <section className="vault-card pnl-card" id="performance" aria-labelledby="pnl-title">
+  return <section className="pnl-card" aria-labelledby="pnl-title">
     <header className="pnl-header">
       <div>
-        <h2 id="pnl-title">Portfolio P&amp;L</h2>
-        <p className="muted">{history?.sample ? "Sample data" : "Paper settlements"} · GMT+7</p>
+        <h2 id="pnl-title">Realized P&amp;L · {range}D</h2>
+        <strong data-signal={signal(last?.cumulative ?? 0)}>{last ? formatMoney(last.cumulative) : "—"}</strong>
       </div>
-      <div className="pnl-toggle" role="group" aria-label="P&L date range">
-        {pnlRanges.map((days) => <button type="button" key={days} aria-pressed={range === days}
-          onClick={() => { setRange(days); setSelectedDay(undefined); }}>{days}D</button>)}
+      <div className="pnl-filters">
+        <div className="pnl-toggle" role="group" aria-label="P&L date range">
+          {pnlRanges.map((days) => <button type="button" key={days} aria-pressed={range === days}
+            onClick={() => { setRange(days); setSelectedDay(undefined); }}>{days}D</button>)}
+        </div>
+        <div className="pnl-toggle" role="group" aria-label="P&L chart view">
+          <button type="button" aria-pressed={mode === "cumulative"} onClick={() => setMode("cumulative")}>Cumulative</button>
+          <button type="button" aria-pressed={mode === "pnl"} onClick={() => setMode("pnl")}>Daily</button>
+        </div>
       </div>
     </header>
-    <div className="pnl-chart-head">
-      <dl className="pnl-net">
-        <dt>Net P&amp;L over {range} days</dt>
-        <dd data-signal={signal(last?.cumulative ?? 0)}>{last ? formatMoney(last.cumulative) : "—"}</dd>
-      </dl>
-      <div className="pnl-toggle pnl-mode" role="group" aria-label="P&L chart view">
-        <button type="button" aria-pressed={mode === "cumulative"} onClick={() => setMode("cumulative")}>Cumulative</button>
-        <button type="button" aria-pressed={mode === "pnl"} onClick={() => setMode("pnl")}>Daily</button>
-      </div>
-    </div>
     {days ? <canvas className="pnl-canvas" ref={canvas} aria-hidden="true"
+      onPointerLeave={event => { if (event.pointerType === "mouse") setSelectedDay(undefined); }}
       onPointerMove={(event) => {
         if (event.pointerType !== "mouse") return;
         const { left, width } = event.currentTarget.getBoundingClientRect();
@@ -163,7 +160,7 @@ export function PnlHistory({ ledger, loaded }: { ledger: Ledger; loaded: boolean
       }} /> : <div className="pnl-canvas pnl-loading" aria-hidden="true" />}
     <div className="pnl-readout">
       <dl className="pnl-day">
-        <dt>{point ? fullDate.format(new Date(point.day)) : "Selected day"}<span> · {mode === "cumulative" ? "Cumulative" : "Daily"}</span></dt>
+        <dt>{point ? fullDate.format(new Date(point.day)) : "Selected day"}<span> · GMT+7</span></dt>
         <dd data-signal={signal(point?.[mode] ?? 0)}>{point ? formatMoney(point[mode]) : "—"}</dd>
       </dl>
       <div className="pnl-day-controls">
@@ -177,11 +174,11 @@ export function PnlHistory({ ledger, loaded }: { ledger: Ledger; loaded: boolean
       <summary>Daily breakdown</summary>
       <div className="pnl-table-scroll" role="region" aria-label="Daily P&L data" tabIndex={0}>
         <table className="risk-table">
-          <thead><tr><th scope="col">Date</th><th scope="col">Daily P&amp;L</th><th scope="col">Cumulative</th>{!history.sample && <th scope="col">Settlements</th>}</tr></thead>
+          <thead><tr><th scope="col">Date</th><th scope="col">Daily P&amp;L</th><th scope="col">Cumulative</th><th scope="col">Settlements</th></tr></thead>
           <tbody>{[...history.days].reverse().map((day) => <tr key={day.day}>
             <th scope="row">{fullDate.format(new Date(day.day))}</th>
             <td data-signal={signal(day.pnl)}>{formatMoney(day.pnl)}</td><td>{formatMoney(day.cumulative)}</td>
-            {!history.sample && <td>{day.settlements}</td>}
+            <td>{day.settlements}</td>
           </tr>)}</tbody>
         </table>
       </div>

@@ -4,6 +4,8 @@ BunnyWallet kết nối tin sự kiện với các hợp đồng dự đoán tr�
 
 [Đặc tả sản phẩm](BUNNYWALLET_PRODUCT_SPEC.md) · [Kết quả benchmark](research/news-market-matching/results/README.md) · [Roadmap truy xuất](BUNNYWALLET_NEWS_MODEL_ROADMAP.md) · [Chạy thử Discover](research/news-market-matching/STAGE5.md)
 
+**Discover với Granite, FAISS và SQLite** · [Kết quả tối ưu và cách chạy](research/similarity-search/RESULTS.md). Dùng `npm run dev:discover` trên máy đã có môi trường Python và checkpoint.
+
 ## Chạy website thử nghiệm
 
 Dùng Node.js từ 22.18 và npm.
@@ -13,7 +15,21 @@ npm ci
 npm run dev
 ```
 
-Mở [Discover](http://localhost:3000) để xem tin và hợp đồng liên quan. Vào [dashboard](http://localhost:3000/app) để xem phân bổ, theo dõi Portfolio và thử tất toán mô phỏng. [Kamino lending](http://localhost:3000/app#kamino-lending) sử dụng ví trên Solana Mainnet. Smart Wallet thử nghiệm dùng Devnet.
+### Kalshi Demo
+
+Mở [Portfolio → Kalshi Demo](http://localhost:3000/app#kalshi-demo) và chọn **Browse Kalshi Demo markets**. Danh sách, giá mua bán và lịch sử giá lấy từ [Demo API](https://docs.kalshi.com/getting_started/demo_env). Không cần tài khoản để xem dữ liệu. Giá và thanh khoản demo có thể khác thị trường thật.
+
+Để đặt lệnh, tạo API key RSA trên [Kalshi Demo](https://demo.kalshi.co/). Chỉ dùng khóa Demo. Nhập Key ID và chọn file PEM trong giao diện localhost hoặc HTTPS. Web Crypto nhập khóa vào bộ nhớ tab, ký RSA-PSS SHA-256 và gửi ID cùng chữ ký qua endpoint cố định của BunnyWallet. Tệp khóa không được gửi đến máy chủ. Tải lại trang hoặc bấm Disconnect để ngắt kết nối.
+
+Chế độ **Kalshi Demo** gửi [lệnh V2](https://docs.kalshi.com/api-reference/orders/create-order-v2) fill-or-kill theo giá giới hạn. YES dùng bid, NO dùng ask với giá YES bù. Số tiền xem trước chưa gồm phí. Khi không nhận được phản hồi, kiểm tra trên Kalshi Demo trước khi thử lại. Portfolio hiển thị số dư và vị thế chưa tất toán. **Local paper** là chế độ mô phỏng nội bộ 1×–3×. Cả hai chế độ đều không vay từ Bunny Vault.
+
+[Discover](http://localhost:3000) tổng hợp tin từ 19 luồng RSS của 12 nguồn. Lọc theo chủ đề, theo dõi nguồn, lưu bài và mở **Related markets** để tìm sự kiện hoặc hợp đồng Kalshi liên quan. Bài đã lưu và danh sách theo dõi nằm trong trình duyệt. Discover chỉ hiển thị bài lấy tự động từ nguồn tin. Số bên cạnh mỗi nguồn cho biết có bao nhiêu bài khớp với tab, chủ đề và từ khóa đang chọn. Đường dẫn cũ `/practice` chuyển về Discover.
+
+Mỗi thẻ tin có thể hiển thị một kèo **Kalshi Demo · More in** theo chủ đề. Nhấn để xem tối đa 6 kèo cùng chủ đề và giá chào YES/NO. Chọn kèo để xem biểu đồ giá chào và đặt lệnh mô phỏng với đòn bẩy 1×, 2× hoặc 3×. Danh sách ưu tiên sự kiện có tên hoặc từ khóa trùng với tin. [Danh mục theo chủ đề](lib/topic-catalog.ts) lấy mẫu các chuỗi sự kiện đang mở, dùng chung dữ liệu trong 60 giây. Giá và trạng thái hợp đồng được kiểm tra lại trước khi ghi lệnh mô phỏng.
+
+Khi tab đang hiển thị, Discover kiểm tra tin mới mỗi 5 phút. [Bộ đọc RSS](lib/news-server.ts) lấy tối đa 20 bài trong 7 ngày gần nhất cho mỗi luồng, gộp các bài trùng và giữ kết quả cũ tối đa 24 giờ khi nguồn gặp lỗi. Với `npm run dev:discover`, API và dịch vụ Python cùng đọc `output/discover-news.json` để xác minh tiêu đề theo ID bài báo. Bài đã rời bảng tin vẫn đọc được từ Saved qua liên kết gốc, nhưng không thể tra lại thị trường theo ID đó.
+
+Vào [dashboard](http://localhost:3000/app) để xem phân bổ, theo dõi Portfolio và thử tất toán mô phỏng. [Vault](http://localhost:3000/vault) dùng pool USDC nội bộ trên Devnet khi được cấu hình.
 
 Dùng `npm run check`, `npm test` và `npm run build` để kiểm tra kiểu, chạy kiểm thử và tạo bản production. Website có thể chạy độc lập với dịch vụ Python. Nhánh xếp hạng thử nghiệm trên máy chủ mặc định tắt. Các tệp ở `../output/` và các dự án cùng workspace chỉ có trên máy phát triển.
 
@@ -59,7 +75,7 @@ Ví dụ mô phỏng, một kỳ nhận 1.000 USDC và nhà đầu tư góp 100 
 
 - **Website** dùng Next.js và TypeScript. Các màn hình chính là Strategies, Strategy Detail, Invest, Portfolio và Ops. Trình duyệt gọi API của BunnyWallet. Nguồn khóa ví và ký giao dịch cho giai đoạn on-chain đi qua ví Solana ngoài website.
 - **API và cơ sở dữ liệu** quản lý `Strategy`, `StrategyVersion`, `Cohort`, `Subscription`, `Order`, `Fill`, `CashEntry`, `Valuation` và `Payout`. PostgreSQL giữ sổ cái và nhật ký. Các thao tác phân bổ vốn, ghi nhận khớp và nhận tiền dùng giao dịch cơ sở dữ liệu cùng khóa chống trùng.
-- **Worker và bộ kết nối** lấy dữ liệu định kỳ, xử lý báo giá, khớp/tất toán mô phỏng và đối soát. Tách bộ lấy dữ liệu Kalshi khỏi bộ thực thi. Số dư và chế độ chạy xuất hiện rõ trên từng màn hình. Các quy tắc tính phí, quét sổ lệnh và khớp một phần ở prototype extension có thể được chuyển từng hàm sau khi có ca kiểm thử tương ứng.
+- **Worker và bộ kết nối** lấy dữ liệu định kỳ, xử lý báo giá, khớp/tất toán mô phỏng và đối soát. Tách bộ lấy dữ liệu Kalshi khỏi bộ thực thi. Số dư và chế độ chạy xuất hiện rõ trên từng màn hình.
 - **Nguồn thị trường** dùng API công khai Kalshi cho danh sách, chi tiết và độ sâu. Đường thực thi Solana cần được chứng minh riêng cho cùng ticker và cùng điều khoản tất toán. Tài liệu Jupiter mô tả thị trường Kalshi là legacy và lệnh mua mới bị từ chối. [Kalshi Markets](https://docs.kalshi.com/api-reference/market/get-markets) · [Kalshi Order Book](https://docs.kalshi.com/api-reference/market/get-market-orderbook) · [Jupiter Prediction Guide](https://developers.jup.ag/docs/guides/how-to-build-a-prediction-market-app-on-solana)
 
 ## 5. Lộ trình triển khai
@@ -96,17 +112,13 @@ Ví dụ mô phỏng, một kỳ nhận 1.000 USDC và nhà đầu tư góp 100 
 
 ## Tính năng của website
 
-### USDC lending trên Solana Mainnet
+### Bunny Vault
 
-Đường dẫn `/lending` chuyển đến `/app#kamino-lending`. Các khoản gửi mới dùng Kamino Earn Steakhouse USDC. Máy chủ kiểm tra số dư và phần USDC cần giữ lại trước khi chuẩn bị giao dịch để ví ký. Mục **Your positions** hỗ trợ rút các vị thế Jupiter cũ và rút toàn bộ cổ phần Kamino đang giữ trong ví. Với cổ phần đã stake, dùng giao diện Kamino.
-
-`SOLANA_MAINNET_RPC_URL` có thể trỏ tới RPC Mainnet riêng nếu cần hạn mức cao hơn RPC mặc định. `JUPITER_API_KEY` là khóa máy chủ tùy chọn cho API Jupiter. Sau khi kết nối, máy chủ dùng địa chỉ công khai để đọc vị thế trên cả hai giao thức. Chữ ký giao dịch luôn do ví cấp.
-
-Lending Mainnet hiện thực thi trực tiếp bằng ví người dùng. [Jupiter Earn API](https://developers.jup.ag/docs/lend/earn/api) · [Kamino Earn API](https://docs.kamino.com/build/api-reference/earn/actions/deposit/kvault-deposit)
+Đường dẫn `/lending` chuyển đến `/vault`. Trang này dùng [Bunny Vault](../bunny-vault/README.md) cho thanh khoản chung của lệnh YES/NO 2× và 3×. Đặt `BUNNY_VAULT_DEVNET_ORACLE` bằng địa chỉ công khai của oracle sau khi tạo pool Devnet. Khi thiếu cấu hình, chức năng nạp và rút bị khóa. Kiểm thử contract thực hiện trên validator cục bộ. Màn đặt lệnh paper chưa gửi lệnh on-chain.
 
 ### Smart Wallet và kế hoạch Vault
 
-Website dò Smart Wallet theo địa chỉ ví ngoài trên **Devnet**. Người dùng có thể tạo ví một lần, nạp Devnet USDC `4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU` theo số tiền và rút USDC về ví ngoài. Địa chỉ Smart Wallet dùng PDA của chương trình `solana-lending` hiện có. Ví Wallet Standard phải hỗ trợ `solana:devnet`. Có thể cấu hình `SOLANA_DEVNET_RPC_URL` để dùng RPC Devnet riêng.
+Website dò Smart Wallet theo địa chỉ ví ngoài trên **Devnet**. Người dùng có thể tạo ví một lần, nạp Devnet USDC `4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU` theo số tiền và rút USDC về ví ngoài. Địa chỉ Smart Wallet dùng PDA của chương trình Devnet cũ qua RPC. Smart Wallet tách biệt với Bunny Vault. Ví Wallet Standard phải hỗ trợ `solana:devnet`. Có thể cấu hình `SOLANA_DEVNET_RPC_URL` để dùng RPC Devnet riêng.
 
 **Managed Vault** dùng số dư Devnet để xem trước phân bổ theo mục tiêu, kỳ hạn và ngân sách nhập. Chênh lệch giữa số dư Smart Wallet và phần vào Vault được hiển thị là vốn dự kiến sang lending. Lộ trình hiển thị là tham chiếu từ lãi suất Mainnet. Gửi tiền từ Smart Wallet vào vault dự đoán và tự thực thi lending cần chương trình Smart Wallet và vault trên Mainnet cùng bộ kết nối CPI cho các giao thức được chọn.
 

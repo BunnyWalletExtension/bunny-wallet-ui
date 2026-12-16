@@ -2,9 +2,19 @@
 
 [Kết quả tổng hợp trên GitHub](research/news-market-matching/results/README.md) · [Hướng dẫn chạy](research/news-market-matching/README.md)
 
+**Kế hoạch sau V3** được tách thành ba hướng có thể thực hiện độc lập.
+
+| Hướng | Việc bắt đầu |
+|---|---|
+| [Tối ưu ghép tin với sự kiện và hợp đồng](research/news-market-matching/MATCHING_OPTIMIZATION.md) | Rà nhãn, đồng nhất đầu vào với Discover và thử xếp lại top 30 |
+| [Phân loại và lọc chủ đề News và Market](research/topic-filtering/README.md) | Duyệt độc lập T4 `market_only` cho bộ lọc Market. Giữ T0 cho News và giữ nguyên xếp hạng ghép tin |
+| [Tìm kiếm tương đồng ở quy mô lớn](research/similarity-search/README.md) | [Đã tích hợp cục bộ vào Discover](research/similarity-search/RESULTS.md). Tiếp theo đo tải dài hạn với danh mục thay đổi và thử đến một triệu bản ghi |
+
 Các liên kết đến `../output/` chỉ mở được trên máy có bộ dữ liệu tương ứng.
 
-**15/12/2026 · Giai đoạn 5, chạy thử Discover.** Đã khóa hai phương pháp và tạo tập V3 có 57 tin ngẫu nhiên, 29 tin bất đồng. Chờ nhãn độc lập để báo điểm. Đã kiểm tra chế độ chạy song song cục bộ của API, mặc định tắt. Chưa chuyển cách hiển thị và chưa chọn ngưỡng trả rỗng. [Duyệt V3](../output/news-market-matching/benchmark-v3/review/blind.html) · [Báo cáo](../output/news-market-matching/benchmark-v3/REPORT.md) · [Cách chạy](research/news-market-matching/STAGE5.md)
+**15/12/2026 · Thử nghiệm trả rỗng.** [Báo cáo và bản xem thử](research/news-market-matching/ABSTENTION.md). Đã tách ba mức hiển thị và đo trước, sau khi lọc. Chưa đạt mục tiêu Hit@3 trực tiếp. Cần cải thiện độ phủ và xác minh mẫu âm trước khi đổi mặc định.
+
+**15/12/2026 · Giai đoạn 5, chạy thử Discover.** Đã khóa hai phương pháp và tạo tập V3 có 57 tin ngẫu nhiên, 29 tin bất đồng. Đã nhận đủ 86 lượt duyệt. Có 41 tin tính được điểm, 45 tin thiếu dữ liệu. Mức tăng nDCG@3 của weighted_only trên nhóm ngẫu nhiên là 0,0084, khoảng 95% chứa 0. [Phân tích V3 cục bộ](../output/news-market-matching/benchmark-v3/reviewed/95614915026560d6/ASSESSMENT.md). Đã kiểm tra chế độ chạy song song cục bộ của API, mặc định tắt. Chưa chuyển cách hiển thị và chưa chọn ngưỡng trả rỗng. [Duyệt V3](../output/news-market-matching/benchmark-v3/review/blind.html) · [Báo cáo](../output/news-market-matching/benchmark-v3/REPORT.md) · [Cách chạy](research/news-market-matching/STAGE5.md)
 
 **15/12/2026 · Giai đoạn 4, thử nghiệm trên tập phát triển.** Đã đo 14 cấu hình trên 86/120 tin đủ nhãn. BM25 tăng trọng số tên riêng ghép Granite đạt nDCG@3 là 0,8209, so với 0,8082 của BG. Cả hai tìm thấy kèo trực tiếp trong top 3 ở 44/49 tin. Đưa `weighted_only` vào vòng kiểm định theo thời gian, giữ luồng Discover hiện tại. Còn thiếu tập test độc lập và mẫu không có kèo để chốt ngưỡng. [Báo cáo](../output/news-market-matching/benchmark-v2/stage4/REPORT.md) · [Cách chạy](research/news-market-matching/STAGE4.md)
 

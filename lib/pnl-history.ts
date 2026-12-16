@@ -1,3 +1,4 @@
+import { marketPnl } from "./paper-margin.ts";
 import type { Ledger } from "./strategies.ts";
 
 const DAY = 86_400_000;
@@ -8,12 +9,6 @@ const calendar = new Intl.DateTimeFormat("en-US", {
 export const pnlRanges = [7, 30, 90] as const;
 export type PnlRange = typeof pnlRanges[number];
 export type DailyPnl = { day: string; pnl: number; cumulative: number; settlements: number };
-
-const samplePnl = [
-  1280, 0, -460, 940, 1630, -2320, 0, 2280, 0, -1030,
-  2360, 520, -1350, 0, 2860, -920, 560, 0, 1375, 260,
-  0, -1980, 1120, 1810, 0, -770, 2850, 920, -1510, 2730,
-];
 
 function calendarDay(timestamp: number) {
   const parts = calendar.formatToParts(timestamp);
@@ -46,15 +41,16 @@ export function pnlHistory(ledger: Ledger, range: PnlRange, now: number) {
   }
   for (const receipt of ledger.vault?.receipts ?? []) add(receipt.pnl, receipt.settledAt);
 
-  const sample = dated.size === 0;
+  for (const order of ledger.marketPositions ?? []) {
+    if (order.result) add(marketPnl(order, order.result), order.settledAt);
+  }
+
   let cumulative = 0;
   const days = Array.from({ length: range }, (_, index): DailyPnl => {
     const date = today - (range - 1 - index) * DAY;
-    const sampleIndex = ((date / DAY) % samplePnl.length + samplePnl.length) % samplePnl.length;
-    const pnl = sample ? samplePnl[sampleIndex] : dated.get(date)?.pnl ?? 0;
+    const { pnl = 0, settlements = 0 } = dated.get(date) ?? {};
     cumulative += pnl;
-    return { day: new Date(date).toISOString().slice(0, 10), pnl, cumulative,
-      settlements: sample ? Number(pnl !== 0) : dated.get(date)?.settlements ?? 0 };
+    return { day: new Date(date).toISOString().slice(0, 10), pnl, cumulative, settlements };
   });
-  return { days, sample, undated };
+  return { days, undated };
 }

@@ -59,3 +59,18 @@ export function planIdleLending(snapshot: LiveLending | undefined, reserve: stri
   }
   return best ?? { state: "noRoute" };
 }
+
+// The lending endpoint rechecks the remaining balance against a fresh wallet snapshot.
+export function vaultDeposit(snapshot: LiveLending | undefined, input: string, now = Date.now()) {
+  const amount = usdcUnits(input);
+  const balance = snapshot?.available == null ? null : reserveUnits(snapshot.available);
+  if (amount === null) return { error: "Enter a positive USDC amount with up to 6 decimals." };
+  if (amount < lenders[depositLender].minimum) {
+    return { error: `Minimum deposit is ${decimalUsdc(lenders[depositLender].minimum)} USDC.` };
+  }
+  if (balance === null) return { error: "Wallet balance unavailable." };
+  if (amount > balance) return { error: "Amount exceeds your available USDC." };
+  const plan = planIdleLending(snapshot, decimalUsdc(balance - amount), [depositLender], now);
+  if (plan.state !== "ready") return { error: "Refresh the vault rate to continue." };
+  return { plan };
+}

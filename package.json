@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "next dev",
+    "dev:discover": "node scripts/discover-dev.mjs",
     "build": "next build",
     "signals:warm": "node scripts/warm-kalshi-signals.mjs",
     "start": "next start",
@@ -21,6 +22,8 @@
     "@wallet-standard/app": "1.1.1",
     "@wallet-standard/features": "1.1.1",
     "bs58": "6.0.0",
+    "entities": "^7.0.1",
+    "fast-xml-parser": "^5.12.1",
     "lucide-react": "1.89.0",
     "next": "16.5.1",
     "react": "19.3.1",

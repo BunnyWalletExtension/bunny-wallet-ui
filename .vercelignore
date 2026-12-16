@@ -1,0 +1,7 @@
+output/
+.env*
+*.sqlite*
+*.pem
+*-keypair.json
+.next/
+node_modules/

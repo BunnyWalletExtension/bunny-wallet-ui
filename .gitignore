@@ -11,3 +11,8 @@
 .DS_Store
 *.log
 /output/
+
+.vercel/
+*.sqlite*
+*.pem
+*-keypair.json

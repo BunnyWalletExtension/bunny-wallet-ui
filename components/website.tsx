@@ -11,11 +11,10 @@ import { events } from "../lib/events";
 import { CapitalPreview } from "./capital-preview";
 import { StrategyDialog } from "./dialogs";
 import { PortfolioBuilder } from "./portfolio-builder";
-import { KaminoLending } from "./lending-page";
 import { ModelLab } from "./model-lab";
 import { ManagedVault } from "./managed-vault";
-import { PnlHistory } from "./pnl-history";
 import { KaminoRateCard, SmartWalletPanel, useLending } from "./live-lending";
+import { marginQuote, settlePaperMarket } from "../lib/paper-margin";
 import { applyPlan } from "../lib/composer";
 import { readPaperLedger, savePaperLedger, subscribePaperLedger } from "../lib/paper-ledger";
 import {
@@ -66,18 +65,17 @@ export function Website() {
     <>
       <main id="main">
         <section className="content-section dashboard-intro" aria-labelledby="hero-title">
-          <div><p className="topic-label">Prediction markets</p><h1 id="hero-title">Portfolio</h1>
+          <div><p className="topic-label">Prediction markets</p><h1 id="hero-title">Portfolio tools</h1>
             <p>Draft Kalshi baskets, test allocations and manage your Smart Wallet.</p></div>
           <a className="button dark" href="#baskets">Open Basket Studio <Layers3 size={17} aria-hidden="true" /></a>
         </section>
 
         <nav className="content-section workspace-jump" aria-label="Portfolio sections">
-          <a href="#performance">Performance</a><a href="#baskets">Basket Studio</a><a href="#lending">Smart Wallet</a>
-          <a href="#simulation">Paper portfolio</a><a href="#portfolio">Positions</a><a href="#kamino-lending">Kamino</a>
+          <a href="#baskets">Basket Studio</a><a href="#lending">Smart Wallet</a>
+          <a href="#simulation">Paper portfolio</a><a href="#portfolio">Positions</a>
         </nav>
 
-        <div className="content-section overview-charts">
-          <PnlHistory ledger={ledger} loaded={loaded} />
+        <div className="content-section">
           <KaminoRateCard />
         </div>
 
@@ -98,7 +96,6 @@ export function Website() {
         </div>
 
         <SavedScenarios />
-        <KaminoLending />
 
         <section className="content-section paper-heading" id="simulation" aria-labelledby="paper-title">
           <div><h2 id="paper-title">Paper portfolio</h2><p className="muted">Test allocations and settlement with simulated funds.</p></div>
@@ -137,7 +134,7 @@ export function Website() {
           <div className="content-section portfolio-section">
             <div className="section-heading">
               <h2 id="portfolio-title">Direct positions</h2><span className="network-pill">Paper</span>
-              <a className="button plain" href="#performance">P&L history <ArrowUpRight size={15} aria-hidden="true" /></a>
+              <Link className="button plain" href="/app">Portfolio P&L <ArrowUpRight size={15} aria-hidden="true" /></Link>
             </div>
             <Portfolio ledger={ledger} loaded={loaded} notice={notice} error={error} onSettle={async (item, scenario, round) => {
               setError("");
@@ -215,6 +212,7 @@ function Portfolio({ ledger, loaded, notice, error, onSettle, onReopen }: {
   onSettle: (strategy: Strategy, scenario: number, round: number) => Promise<void>;
   onReopen: (strategy: Strategy, round: number) => Promise<void>;
 }) {
+  const [marketError, setMarketError] = useState("");
   const [scenarios, setScenarios] = useState<Record<string, number>>({});
   const [working, setWorking] = useState<string>();
   const positions = strategies.flatMap((item) => {
@@ -244,11 +242,31 @@ function Portfolio({ ledger, loaded, notice, error, onSettle, onReopen }: {
       {error && <p className="error" role="alert">{error}</p>}
       {!!ledger.marketPositions?.length && <section className="position" id="feed-positions" aria-labelledby="feed-positions-title">
         <h3 id="feed-positions-title">Market positions from the feed</h3>
-        <p className="muted">Paper fills shown at entry cost.</p>
-        {ledger.marketPositions.map((position) => <div className="allocation-line" key={position.id}>
-          <div><strong>{position.title}</strong><span className="label">{position.ticker}</span></div>
-          <span className="allocation-numbers">{position.side} × {position.quantity} · {usd(position.costCents)}</span>
-        </div>)}
+        <p className="muted">Simulate an outcome to settle all open paper orders for that ticker. Winning contracts pay $1 each before loan repayment. A loss costs only your margin. The simulated lender absorbs unpaid debt.</p>
+        {marketError && <p role="alert">{marketError}</p>}
+        {ledger.marketPositions.map((position, index, orders) => {
+          const { margin, debt } = marginQuote(position.costCents, position.leverage ?? 1);
+          const payout = position.result === position.side ? position.quantity * 100 - debt : 0;
+          const firstOpen = orders.findIndex(p => p.ticker === position.ticker && !p.result) === index;
+          return <div key={position.id}>
+            <div className="allocation-line">
+              <div><strong>{position.title}</strong><span className="label">{position.ticker} · {position.side} × {position.quantity} · {position.leverage ?? 1}×</span></div>
+              <span className="allocation-numbers">{position.result
+                ? <>Simulated {position.result} · Received {usd(payout)} · P&amp;L {usd(payout - margin)}</>
+                : <>Cost {usd(position.costCents)} · Margin {usd(margin)} · Loan {usd(debt)}</>}</span>
+            </div>
+            {firstOpen && <div className="related-market-actions">
+              {(["YES", "NO"] as const).map(result => <button type="button" className="button outline" key={result}
+                disabled={!!working} onClick={async () => {
+                  setWorking(position.id);
+                  setMarketError("");
+                  try { await savePaperLedger(current => settlePaperMarket(current, position.ticker, result)); }
+                  catch { setMarketError("Could not settle the paper orders."); }
+                  finally { setWorking(undefined); }
+                }}>Simulate {result}</button>)}
+            </div>}
+          </div>;
+        })}
       </section>}
       {loaded && !positions.length && !ledger.marketPositions?.length && <div className="portfolio-empty">
         <Wallet size={24} strokeWidth={1.6} />

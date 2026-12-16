@@ -19,9 +19,24 @@ Bản weighted_only tăng 0,0127 nDCG@3 so với BG. Khoảng bootstrap 95% theo
 
 ## V3 · Kiểm định ở kỳ tiếp theo
 
-Đã khóa BG và weighted_only trước khi lấy dữ liệu. Bộ duyệt V3 có 57 tin lấy ngẫu nhiên và 29 tin mà hai phương pháp có top 3 khác nhau, tổng cộng 939 cặp trên 12 chủ đề. Danh mục lúc đọc lại gồm 10.060 hợp đồng Kalshi và 9.940 hợp đồng Polymarket. Chưa có điểm trên nhãn V3 trong bản công bố này.
+Đã khóa BG và weighted_only trước khi lấy dữ liệu. Bộ duyệt V3 có 57 tin lấy ngẫu nhiên và 29 tin mà hai phương pháp có top 3 khác nhau, tổng cộng 939 cặp trên 12 chủ đề. Danh mục lúc đọc lại gồm 10.060 hợp đồng Kalshi và 9.940 hợp đồng Polymarket.
+
+Đã xác nhận 86/86 tin. Có 18 tin trực tiếp, 23 tin chỉ gián tiếp và 45 tin thiếu dữ liệu. Không có tin nào được xác nhận không khớp toàn danh mục. Điểm xếp hạng dựa trên 41 tin có nhãn dương. Giữ nguyên nhãn đã nộp.
+
+| Nhóm | Đã duyệt | Đủ nhãn | BG | Weighted BM25 + Granite | Chênh lệch nDCG@3, khoảng 95% | Hit@3 từ BG sang bản tăng trọng số |
+|---|---:|---:|---:|---:|---:|---:|
+| Ngẫu nhiên | 57 | 26 | 0,7962 | 0,8045 | +0,0084 [0,0000 đến 0,0228] | 9/12 → 10/12 |
+| Bất đồng | 29 | 15 | 0,7254 | 0,7826 | +0,0572 [−0,0474 đến 0,1780] | 5/6 → 5/6 |
+
+Cả hai khoảng bootstrap ghép cặp 95% đều chứa 0. Kết quả nghiêng về bản tăng trọng số tên riêng nhưng chưa đủ để thay cách xếp hạng trên Discover. Nhóm bất đồng được chọn vì hai phương pháp trả top 3 khác nhau nên cần báo riêng. Không dùng nhóm này để ước lượng mức cải thiện trên toàn bộ tin.
+
+Nhóm ngẫu nhiên có 2 tin tăng điểm, 24 hòa và 0 giảm. Nhóm bất đồng có 3 tăng, 10 hòa và 2 giảm. Thử loại lần lượt từng tin cho thấy mức tăng Hit@3 ở nhóm ngẫu nhiên phụ thuộc vào một tin duy nhất. Cần đối chiếu lại nhãn trực tiếp cho các trường hợp khác điều kiện sự kiện. Chưa thể đánh giá ngưỡng trả rỗng vì còn thiếu mẫu âm đã xác minh.
 
 Khi kiểm tra lại 24 câu dựng sẵn từ V2, có 21 câu còn sự kiện đích trong danh mục V3. Cả hai cấu hình tìm đúng sự kiện ở top 3 cho 19/21 câu. Kết quả này chỉ dùng để phát hiện lỗi hồi quy.
+
+## Bộ lọc hiển thị thử nghiệm
+
+[Xem báo cáo và cách chạy](../ABSTENTION.md). Sau lọc, 9/41 tin V3 có điểm chỉ hiện sự kiện và 32 tin trả rỗng. Không trường hợp nào hiện ticker, kể cả 18 tin có nhãn trực tiếp. Giữ luồng mặc định trong khi kiểm tra độ phủ và các trường hợp thiếu nhãn âm.
 
 ## Chạy thử Discover
 

@@ -2,6 +2,8 @@
 
 [Mở trang duyệt](../../../output/news-market-matching/benchmark-v3/review/blind.html) · [Báo cáo thử nghiệm](../../../output/news-market-matching/benchmark-v3/REPORT.md) · [Giai đoạn 4](STAGE4.md)
 
+[Bộ lọc hiển thị, báo cáo và cách bật bản xem thử](ABSTENTION.md). Trong nhật ký chạy song song, `rawTickers` là thứ hạng gốc và `proposed` là các hợp đồng sau lọc.
+
 ## Duyệt và tính điểm
 
 Trang V3 dùng khóa lưu cục bộ riêng, trộn kèo và ẩn phần gợi ý. Đoạn căn cứ được điền sẵn từ tiêu đề, ghi chú tùy chọn. Khi xác nhận, các kèo chưa chọn trong mẫu nhận điểm 0. Nếu chưa đủ thông tin, chọn **Thiếu dữ liệu**. Nếu đã kiểm tra toàn danh mục mà không có kèo phù hợp, dùng **Kiểm tra tin không khớp** và xác nhận. Bấm **Xuất JSON** để lưu tiến độ.

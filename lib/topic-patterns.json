@@ -1,0 +1,14 @@
+{
+  "Esports": "esports|e-sports|counter.strike|cs2|valorant|league of legends|dota|lck|vct|blast premier",
+  "Weather": "weather|temperature|tropical storm|tornado|snow|rainfall|hurricane|heatwave|flood|climate",
+  "Science": "science|nasa|spacex|starship|artemis|earthquake|asteroid|spacecraft|space exploration|mars|moon landing|pandemic|measles",
+  "Crypto": "cryptocurrency|crypto|bitcoin|btc|ethereum|eth|solana|xrp|stablecoins?|altcoins?|blockchain|defi",
+  "Sports": "sports|nfl|nba|mlb|soccer|tennis|nhl|basketball|football|fifa|world cup|premier league|olympics|ufc|f1",
+  "Geopolitics": "geopolitics|ceasefire|ukraine|nato|gaza|iran|taiwan|middle east|russia|israel|peace deal|sanctions",
+  "Economy": "economics|economy|inflation|federal reserve|fed|cpi|gdp|unemployment|interest rates?|fomc|recession|tariffs?|payrolls",
+  "Finance": "finance|financials|stocks?|equities|commodities|nasdaq|ipo|earnings|crude oil|gold|silver|s&p|treasury yield",
+  "Entertainment": "entertainment|movies?|music|awards|oscar|billboard|netflix|grammy|box office|album|film|emmy",
+  "Technology": "tech|technology|llm|artificial intelligence|ai|openai|chatgpt|gpt|apple|google|anthropic|nvidia|iphone|compute",
+  "Politics": "politics|elections?|senate|president|congress|democrat|republican|governor|mayor|parliament|trump|white house",
+  "Culture": "culture|pop culture|social media|celebrity|youtube|tiktok|mrbeast|tweets?|influencer|instagram|spotify"
+}

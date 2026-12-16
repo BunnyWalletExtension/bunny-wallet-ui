@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowRight, Check, RefreshCw, X } from "lucide-react";
 import {
   budgetCents, MINIMUM, simulateAllocation, usd,
@@ -10,13 +10,15 @@ import { products, type Product } from "../lib/products";
 import { NoteTerms, ProductPicker, RiskScenarios } from "./risk-products";
 import { DependenceReview } from "./dependence-review";
 import Link from "next/link";
-import { filterMarkets, marketSorts, type Market, type MarketSort } from "../lib/market-browser";
+import { OrderTicket } from "./order-ticket";
+import { filterMarkets, marketSorts, marketTopics, type Market, type MarketSort } from "../lib/market-browser";
 
 export function Modal({ title, close, children }: {
   title: string; close: () => void; children: React.ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  // Close before React removes the dialog so the browser restores focus to the trigger.
+  useLayoutEffect(() => {
     const element = dialog.current;
     element?.showModal();
     return () => element?.close();
@@ -135,6 +137,7 @@ const pageSize = 24;
 const price = (value: number | null) => value === null ? "—" : `${+(value * 100).toFixed(4)}¢`;
 
 export function MarketDialog({ close, initialQuery = "", eventSlug }: { close: () => void; initialQuery?: string; eventSlug?: string }) {
+  const [trade, setTrade] = useState<Market>();
   const [markets, setMarkets] = useState<Market[]>();
   const [selected, setSelected] = useState<Market[]>([]);
   const [showReview, setShowReview] = useState(false);
@@ -155,7 +158,7 @@ export function MarketDialog({ close, initialQuery = "", eventSlug }: { close: (
         if (controller.signal.aborted) return;
         setMarkets(data.markets);
         setPartial(data.partial);
-        setCategory(current => data.markets.some(m => m.category === current) ? current : "");
+        setCategory(current => data.markets.some(m => marketTopics(m).includes(current)) ? current : "");
         setSelected(current => data.markets.filter(m => current.some(item => item.ticker === m.ticker)));
       } catch (problem) {
         if (!controller.signal.aborted) setError(problem instanceof Error ? problem.message : "Market feed unavailable.");
@@ -165,11 +168,14 @@ export function MarketDialog({ close, initialQuery = "", eventSlug }: { close: (
     return () => controller.abort();
   }, [request, eventSlug]);
 
-  const topics = [...new Set(markets?.map(m => m.category))].sort();
+  if (trade) return <Modal key="order" title="Kalshi Demo · Order ticket" close={close}>
+    <OrderTicket close={close} market={{...trade, reason:"Demo markets"}} side={trade.yes && trade.yes < 1 ? "YES" : "NO"} back={()=>setTrade(undefined)} />
+  </Modal>;
+  const topics = [...new Set(markets?.flatMap(marketTopics))].sort();
   const filtered = markets && filterMarkets(markets, search, category, sort);
   return (
-    <Modal title="Kalshi markets" close={close}>
-      <p className="modal-intro">Open markets sampled from Kalshi. Prices are current asks and volume is in contracts.</p>
+    <Modal title="Kalshi Demo markets" close={close}>
+      <p className="modal-intro">Open markets sampled from Kalshi Demo. Prices are current asks and volume is in contracts.</p>
 
       <div className="market-controls">
         <label className="field">Search markets
@@ -198,7 +204,7 @@ export function MarketDialog({ close, initialQuery = "", eventSlug }: { close: (
         {(category || search) && <button className="button plain" onClick={() => {
           setCategory(""); setSearch(""); setLimit(pageSize);
         }}>Clear filters</button>}
-        <Link className="event-text-link" href="/app#baskets" onClick={close}>Basket drafts <ArrowRight size={15} /></Link>
+        <Link className="event-text-link" href="/app/tools#baskets" onClick={close}>Basket drafts <ArrowRight size={15} /></Link>
       </div>}
       <div className="market-review-controls">
         <span className="muted">Choose 2–5 markets for dependence review.</span>
@@ -217,11 +223,13 @@ export function MarketDialog({ close, initialQuery = "", eventSlug }: { close: (
       <div className="allocation-list market-list">
         {filtered?.slice(0, limit).map((market) => <div className="allocation-line" key={market.ticker}>
           <div><strong>{market.title}</strong><span className="label">
-            {market.category} · Closes {new Date(market.closeAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
+            {marketTopics(market).join(" · ")} · Closes {new Date(market.closeAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
             {market.volume24h !== null && ` · ${marketVolume.format(market.volume24h)} vol. 24h`}
           </span><span className="label">{market.ticker}</span></div>
           <div className="market-review">
             <div className="market-prices"><span>YES {price(market.yes)}</span><span>NO {price(market.no)}</span></div>
+            <button type="button" className="button outline" onClick={()=>setTrade(market)}
+              disabled={!market.yes && !market.no}>Trade</button>
             <button type="button" className="review-toggle"
               aria-label={`Review ${market.title}`} aria-pressed={selected.some(({ ticker }) => ticker === market.ticker)}
               disabled={selected.length >= 5 && !selected.some(({ ticker }) => ticker === market.ticker)}

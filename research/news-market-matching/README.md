@@ -2,6 +2,14 @@
 
 [Xem số liệu tổng hợp trong repo](results/README.md) · [Roadmap](../../BUNNYWALLET_NEWS_MODEL_ROADMAP.md)
 
+## Ba hướng nghiên cứu sau V3
+
+- [Tối ưu ghép tin với kèo](MATCHING_OPTIMIZATION.md) tập trung vào tìm ứng viên, xếp hạng và chọn mức hiển thị.
+- [Phân loại và lọc chủ đề cho News và Market](../topic-filtering/README.md) có bộ nhãn, phương pháp và đánh giá riêng cho từng loại nội dung.
+- [Tìm kiếm tương đồng ở quy mô lớn](../similarity-search/README.md) tập trung vào tốc độ, bộ nhớ và độ mới của kết quả khi danh mục thay đổi.
+
+## Tài liệu các vòng đã chạy
+
 Các liên kết tới `../../../output/` trỏ đến tệp cục bộ. Dữ liệu RSS, nhãn chi tiết và trọng số mô hình nằm ngoài repo. Dịch vụ chạy song song dùng checkpoint Granite trên máy và danh sách kèo của Discover.
 
 **Giai đoạn 5 · Kiểm định theo thời gian và chạy thử Discover.** [Duyệt độc lập 86 tin V3](../../../output/news-market-matching/benchmark-v3/review/blind.html) · [Hướng dẫn](STAGE5.md) · [Kết quả chạy thử](../../../output/news-market-matching/benchmark-v3/REPORT.md)

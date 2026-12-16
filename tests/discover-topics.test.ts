@@ -29,3 +29,12 @@ test("filters combine saved posts, subtopics, text, linked sources and hidden ca
   const filtered = filterStories({ ...defaults, hideSports: true, hideCrypto: true }, local);
   assert.ok(!filtered.some(({ event }) => ["Sports", "Crypto"].includes(event.category)));
 });
+
+test("My picks shows one entry per predicted event even when a local post covers it", () => {
+  const local = { ...journal, posts: [{ id: "mine", event: "bitcoin-price", text: "Another view", createdAt: 1 }] };
+  const filter = { ...defaults, view: "My picks" };
+  assert.deepEqual(filterStories(filter, local), []);
+  const picked = { ...local, picks: { "bitcoin-price": "YES", "fed-decision": "NO" } as const };
+  assert.deepEqual(filterStories(filter, picked).map(s => s.event.slug), ["bitcoin-price", "fed-decision"]);
+  assert.deepEqual(filterStories({ ...filter, category: "Economy" }, picked).map(s => s.event.slug), ["fed-decision"]);
+});

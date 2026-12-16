@@ -10,5 +10,10 @@ export const metadata: Metadata = {
 };
 
 export default function Layout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="en"><body>{children}</body></html>;
+  return (
+    <html lang="en" data-scroll-behavior="smooth">
+      {/* Extensions keep registration attributes on body. Leave those intact and check all descendants. */}
+      <body suppressHydrationWarning={process.env.NODE_ENV === "development"}>{children}</body>
+    </html>
+  );
 }

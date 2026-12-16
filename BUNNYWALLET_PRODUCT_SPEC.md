@@ -1,6 +1,6 @@
 # BunnyWallet — Đặc tả chức năng để duyệt
 
-**Cập nhật** 13/12/2026, giờ Việt Nam<br>
+**Cập nhật** 16/12/2026, giờ Việt Nam<br>
 **Phạm vi duyệt** Website theo sự kiện, danh mục prediction market, Smart Wallet, lending USDC, Native Basket và vai trò của ví trình duyệt.<br>
 **Trạng thái tài liệu** Bản trình duyệt sản phẩm. Các hạng mục ghi **Dự kiến** cần được duyệt trước khi triển khai.
 
@@ -8,20 +8,20 @@ Tài liệu này tập trung vào người dùng làm gì, tiền đi đâu và 
 
 ## Bản thiết kế website theo sự kiện
 
-Discover là bảng tin sự kiện. Mở bài đăng để tìm hợp đồng Kalshi liên quan hoặc mở trang sự kiện để xem nguồn và thử rổ. Portfolio quản lý kịch bản, giao dịch mô phỏng, Smart Wallet và lending Kamino.
+Discover tổng hợp tin từ nhiều nhà xuất bản. Chọn tiêu đề để mở bài gốc hoặc **Related markets** để tìm sự kiện và hợp đồng Kalshi liên quan. Bảng tin chỉ lấy bài từ các nguồn RSS đã cấu hình. Portfolio quản lý kịch bản, giao dịch mô phỏng, Smart Wallet và lending Kamino.
 
 | Màn hình | Luồng chính đã có | Nguồn và trạng thái |
 |---|---|---|
-| **Discover** | Đăng bài gắn sự kiện, thêm nguồn, thích, trả lời, lưu bài và lọc theo chủ đề hoặc sự kiện đã theo dõi. | Bài biên tập mẫu và tương tác lưu trên trình duyệt. |
-| **Kèo từ bài đăng** | Mở bài để xem các kèo đang mở, lý do liên quan, thời điểm đóng và giá chào YES/NO. Chọn phía, số hợp đồng và xác nhận giao dịch paper. | Tra danh sách Kalshi giới hạn, lọc bằng từ khóa, xếp lại bằng Anthropic nếu đã cấu hình. Kết quả mô hình chỉ được dùng ticker có trong tập ứng viên. |
+| **Discover** | Lướt tin mới, lọc theo chủ đề và nguồn, theo dõi nhà xuất bản và lưu bài. | Tin từ RSS. Bài đã lưu và nguồn theo dõi nằm trong trình duyệt. |
+| **Kèo từ bài báo** | Mở bài để xem các kèo đang mở, lý do liên quan, thời điểm đóng và giá chào YES/NO. Chọn phía, số hợp đồng và xác nhận giao dịch paper. | Tra danh sách Kalshi giới hạn. Bản dev:discover dùng Granite và FAISS cho bài công khai. Bản độc lập lọc bằng từ khóa, xếp lại bằng Anthropic nếu đã cấu hình. Kết quả mô hình chỉ được dùng ticker có trong tập ứng viên. |
 | **Trang sự kiện** | Xem nguồn tham chiếu, thêm link, mở điều kiện hợp đồng mẫu, tra Markets, ghi xác suất và ghi chú. | Link do người dùng lưu mở đến nguồn gốc. Câu hỏi và báo giá minh họa có nhãn riêng. Markets dùng API Kalshi của website. |
 | **Rổ thử theo sự kiện** | Đổi ngân sách, đặt kết quả YES/NO từng hợp đồng, xem giá trị và lưu kịch bản vào Portfolio. | Số hợp đồng nguyên tính từ báo giá mẫu và tỷ trọng. Giá trị theo kịch bản gồm khoản chi trả mẫu và tiền chưa dùng. Kịch bản đã lưu là bản xem trước. |
 | **Portfolio** | Xem P&L, mở Basket Studio, xem kịch bản sự kiện, dùng Smart Wallet và chạy chu kỳ paper. | Basket Studio dùng dữ liệu Kalshi. Smart Wallet dùng Devnet. Theo dõi paper tách khỏi giao dịch của ví. |
 | **Kamino Lending trong Portfolio** | Xem lãi hiện tại, giữ lại số dư dự phòng, gửi/rút và tra biên nhận. | Gửi USDC mới vào Kamino Earn qua ví ngoài Mainnet. Vị thế Jupiter có sẵn vẫn có luồng rút. |
 
-**Luồng kiểm tra sản phẩm.** Mở một bài đăng, kiểm tra các hợp đồng khớp, chọn YES hoặc NO và đặt lệnh paper. Portfolio trừ tiền mô phỏng và ghi vị thế theo giá vào. Từ bài đăng, người dùng cũng có thể mở Portfolio Builder, đặt ngân sách, kỳ hạn và mức lỗ theo kịch bản. Builder tính phương án bằng các quy tắc hiện có và có tùy chọn giải thích bằng Claude khi được cấu hình.
+**Luồng kiểm tra sản phẩm.** Mở một bài báo, kiểm tra các hợp đồng khớp, chọn YES hoặc NO và đặt lệnh paper. Portfolio trừ tiền mô phỏng và ghi vị thế theo giá vào. Từ bài báo, người dùng cũng có thể mở Portfolio Builder, đặt ngân sách, kỳ hạn và mức lỗ theo kịch bản. Builder tính phương án bằng các quy tắc hiện có và có tùy chọn giải thích bằng Claude khi được cấu hình.
 
-**Mốc tiếp theo.** Cộng đồng dùng chung cần tài khoản và lưu trữ phía máy chủ. Mua hợp đồng thật qua Kalshi là một luồng thực thi riêng. Vị thế paper từ bảng tin hiện được ghi ở giá vào. Đồng bộ kết quả và tất toán những vị thế này thuộc bước tiếp theo.
+**Mốc tiếp theo.** Mua hợp đồng thật qua Kalshi là một luồng thực thi riêng. Vị thế paper từ bảng tin hiện được ghi ở giá vào. Đồng bộ kết quả và tất toán những vị thế này thuộc bước tiếp theo.
 
 ## 1. Sản phẩm và vai trò
 
@@ -34,13 +34,11 @@ BunnyWallet lấy **Smart Wallet của từng người dùng làm tài khoản v
 | **Đội vận hành** | Đặt phạm vi thị trường, duyệt rổ và quản lý danh sách giao thức lending được phép. Quyền phát hành rổ và xác nhận kết quả thuộc luồng Native Basket dự kiến. |
 | **Bộ điều phối vốn** | Theo dõi số dư nhàn rỗi, chọn đường lending, rút số vốn cần thiết cho yêu cầu đã xác nhận và đối soát các chuyển động giữa Smart Wallet, lender và vault. |
 
-**Hai ý nghĩa của “vault” trong workspace.** Managed Vault trên website là luồng phân bổ và theo dõi vốn. Vault trong extension là kho khóa ví mã hóa dùng để mở khóa tài khoản và ký. Hai chức năng có sổ sách và quyền riêng. [Managed Vault website](components/managed-vault.tsx) · [Kho khóa extension](../docs/VAULT_IMPLEMENTATION.md)
-
 ## 2. Bản đồ chức năng hiện tại
 
 | Khu vực | Người dùng có thể làm gì | Chế độ hiện tại |
 |---|---|---|
-| **Discover** | Tìm, lọc và theo dõi sự kiện. Mở nguồn, thị trường và rổ mẫu theo chủ đề. | Sự kiện mẫu và trạng thái lưu trên trình duyệt. |
+| **Discover** | Tìm tin, theo dõi nguồn, đọc bài gốc và tra thị trường liên quan. | 19 luồng RSS, kiểm tra mỗi 5 phút khi tab đang hiển thị. |
 | **Dashboard** | Xem trạng thái ví, Managed Vault, chiến lược, vị thế trực tiếp, P&L và Model Lab. | Gộp các khu vực có chế độ dữ liệu riêng. |
 | **Markets — danh sách** | Xem thị trường Kalshi đang mở, giá chào bán YES/NO, ticker và thời điểm đóng. Tìm trên danh sách đã tải và làm mới. | Dữ liệu thị trường thật, chỉ đọc. |
 | **Dependence Review** | Chọn 2–5 thị trường hoặc mở một chiến lược mẫu để xem cặp có yếu tố chung và tỷ trọng được gợi ý. | Heuristic metadata. |
@@ -110,6 +108,14 @@ Pool tranches mẫu là **5.000 USD mô phỏng** theo cơ cấu vốn **60% Sen
 - Khi chưa có bản ghi tất toán có ngày, biểu đồ có nhãn **Sample data** và dùng dữ liệu minh họa. Giao dịch mô phỏng được lưu trong trình duyệt và giữ lại khi tải lại trên cùng hồ sơ trình duyệt. [Dashboard và Direct positions](components/website.tsx) · [Biểu đồ P&L](components/pnl-history.tsx) · [Cách tổng hợp P&L](lib/pnl-history.ts)
 
 ## 5. Managed Vault, Smart Wallet và Lending
+
+**Bunny Vault tại /vault** là pool USDC dùng chung cho lệnh YES/NO có đòn bẩy. [Chương trình Anchor](../bunny-vault/README.md) đã được thử trên validator cục bộ và triển khai lên Solana Devnet. Phí vay 1% trả trước phân bổ theo cổ phần. Khi giá trị vị thế còn tối đa 115% nợ, keeper có thể thanh lý theo giá oracle mới trong 30 giây. Escrow trả gốc pool trước. Website local đã cấu hình pool USDC Devnet. Kiểm thử thanh lý dùng pool thử riêng. Lệnh paper vẫn tách riêng. Các mô hình Managed Vault và lending bên ngoài bên dưới là luồng khác.
+
+**Health Factor trên Bunny Vault.** Mỗi vị thế vay có ký quỹ riêng. Giá trị vị thế bằng mệnh giá nhân giá oracle của phía nắm giữ (NO bằng 1 trừ YES). Health Factor bằng giá trị vị thế chia cho 1,15 lần nợ gốc. LTV bằng nợ gốc chia cho giá trị vị thế. Phí vay 1% đã thu khi mở nên không cộng lại vào nợ. Khi HF ≤ 1, tương đương LTV ≥ 100/115, keeper có thể thanh lý nếu thị trường còn mở và giá oracle hợp lệ. Dùng số nguyên trước khi làm tròn. Giá phải sau lúc mở vị thế, không ở tương lai và tối đa 30 giây tuổi. Khi không có giá hợp lệ, giao diện báo thiếu dữ liệu. Tiền gửi LP thuần túy không có HF. Trình mô phỏng trên /vault độc lập với lệnh Devnet và paper. [Hàm tính trên web](lib/vault-health.ts) · [Kiểm thử Devnet](../bunny-vault/tests/devnet.cjs)
+
+**Đặt lệnh Kalshi Demo từ Vault chung trên Devnet.** Người dùng kết nối ví và nạp USDC Devnet vào pool chung. Mỗi lệnh thử dùng 0,01 USDC cố định từ phần khả dụng của ví, độc lập với quy mô danh nghĩa trên Kalshi Demo. tUSD và số dư ví ngoài không được tính. Ví ký một giao dịch gộp rút từ Vault và chuyển tới tài khoản SPL tạm giữ riêng. API xác nhận giao dịch và ràng buộc với lệnh cùng mã khóa Demo trước khi gửi một lần. Nếu lệnh bị từ chối rõ ràng, không khớp hoặc chưa gửi, người dùng ký hoàn lại trong Vault. Lệnh khớp hoặc chưa xác định kết quả chờ thị trường finalized. Khi hoàn, USDC về phần thanh khoản của ví trong Vault và tiền thuê tài khoản về ví ngoài. Phí mạng do người dùng trả.
+
+Đây là mô phỏng. Kalshi Demo vẫn dùng số dư Demo và ghi nhận P&L riêng. Máy chủ local quản lý khóa tạm giữ và trạng thái tại `~/.config/bunnywallet/kalshi-devnet.sqlite`. Không xóa tệp khi còn lệnh. Chưa phù hợp chạy nhiều máy chủ hay sử dụng tiền thật. Bài kiểm thử `node tests/demo-hold.cjs` trong bunny-vault dùng RPC Devnet, website local và phản hồi Kalshi giả lập.
 
 ### 5.1. Managed Vault trên website
 
@@ -188,7 +194,17 @@ flowchart TD
 
 **Ví dụ minh họa.** Người dùng nạp 1.000 USDC và hệ thống giữ 100 USDC thanh khoản, đưa 900 USDC đi lending. Khi người dùng xác nhận đầu tư 300 USDC vào một rổ, hệ thống dùng 100 USDC thanh khoản và rút thêm 200 USDC từ lending. Sau khi ghi nhận chuyển vốn, 700 USDC còn lại tiếp tục ở lender, trước phí và lãi. Khi người dùng quy đổi token rổ, khoản USDC nhận được trở về Smart Wallet để rút, chọn rổ khác hoặc tiếp tục sinh lời theo chính sách.
 
-**Trạng thái triển khai.** Website hiện có Smart Wallet trên Devnet, Lending từ ví ngoài trên Mainnet và luồng Paper Vault riêng. Ví dụ Earn Pro trong Surfpool là tham chiếu kỹ thuật cho quyền agent và worker. Nối Smart Wallet Mainnet với quy trình tự động nạp/rút lending, giữ chỗ và chuyển vốn sang Native Basket là phần thiết kế cần duyệt và kiểm thử. [API Smart Wallet Devnet](app/api/smart-wallet/route.ts) · [API Lending từ ví ngoài](app/api/lending/route.ts) · [Luồng agent trong Earn Pro local](../bunny-bot/README.md)
+**Trạng thái triển khai.** Website hiện có Smart Wallet trên Devnet, Lending từ ví ngoài trên Mainnet và luồng Paper Vault riêng. Nối Smart Wallet Mainnet với quy trình tự động nạp/rút lending, giữ chỗ và chuyển vốn sang Native Basket là phần thiết kế cần duyệt và kiểm thử. [API Smart Wallet Devnet](app/api/smart-wallet/route.ts) · [API Lending từ ví ngoài](app/api/lending/route.ts)
+
+### 5.5. Ký quỹ cho vị thế prediction market
+
+**Hiện có trên Paper wallet.** Từ feed, chọn một thị trường có giá chào bán, chọn YES hoặc NO và nhập số hợp đồng. Mức mặc định 1× dùng tiền mặt. Với 2× hoặc 3×, số lượng hợp đồng giữ nguyên, phần ký quỹ bằng giá trị lệnh chia cho hệ số và làm tròn lên đến cent. Khoản vay mô phỏng bù phần còn lại. Chỉ tiền ký quỹ bị trừ khỏi số dư Paper. Các lệnh cũ được tính là 1×.
+
+Trong Portfolio, chọn kết quả giả lập YES hoặc NO để tất toán mọi lệnh đang mở cùng mã thị trường. Ví dụ, 100 hợp đồng YES giá 0,60 USD ở 3× cần 20 USD ký quỹ và 40 USD vay. Nếu YES thắng, người dùng nhận 60 USD sau trả nợ, lãi 40 USD. Nếu NO thắng, người dùng mất 20 USD và bên cho vay giả lập chịu thiếu hụt 40 USD. Mô hình bỏ qua lãi vay, phí và thanh lý. Kết quả hiện ở từng vị thế trong Portfolio, chưa gộp vào P&L History. [Lệnh Paper](components/post-markets.tsx) · [Sổ ký quỹ](lib/paper-margin.ts)
+
+**Luồng đề xuất cho Smart Wallet.** Vault tiền gửi giữ riêng phần thanh khoản và cổ phần lending của từng người dùng. Sau khi người dùng bật tự động, vault gửi phần nhàn rỗi vượt mức dự phòng vào lending. Khi mở lệnh, giữ chỗ phần ký quỹ, dùng tiền mặt trước và rút phần thiếu từ lending. Chỉ mở vị thế khi nhận đủ tiền, kiểm tra lại giá và khóa ký quỹ tách biệt. Phần vốn còn lại tiếp tục sinh lãi. Sau tất toán, trả nợ và lãi vay trước khi hoàn phần còn lại về vault. Khi rút tiền về ví ngoài, loại trừ vốn đã khóa hoặc đang giữ chỗ.
+
+Trước khi dùng tiền thật cần xác định nguồn vay, quyền lưu ký hợp đồng YES/NO, giá tham chiếu, giới hạn vay, điều kiện thanh lý, nguồn xác nhận kết quả và bên chịu nợ xấu khi giá nhảy về 0. Không dùng tiền gửi nhàn rỗi của người khác để bù lỗ. Contract hiện chưa triển khai quy trình này.
 
 ## 6. Native Basket theo Senthos — thiết kế dự kiến
 
@@ -207,22 +223,9 @@ flowchart TD
 
 Trong thiết kế này, các hợp đồng Kalshi là **tham chiếu** của quyền nhận tiền. USDC nằm trong vault để chi trả. Mô hình tương quan hỗ trợ chọn rổ. Khoản trả dựa trên kết quả chính thức và trọng số đã khóa. [Roadmap Native Basket](../output/senthos-reproduction/BUNNYWALLET_MODEL_ROADMAP.md) · [Mã nạp tiền tham chiếu Senthos](https://github.com/LuKresXD/SCBC-Hackathon-2026/blob/8d0f3210b9b4152a7575323081273cf0ad425442/programs/traxis_vault/src/instructions/deposit.rs) · [Mã chốt payout tham chiếu](https://github.com/LuKresXD/SCBC-Hackathon-2026/blob/8d0f3210b9b4152a7575323081273cf0ad425442/programs/traxis_vault/src/instructions/finalize_vault.rs)
 
-## 7. BunnyWallet extension và thành phần liên quan
+## 7. Bunny Vault trên local validator
 
-Extension là ứng dụng trong trình duyệt riêng trong workspace. Phần dưới ghi các môi trường mà mã extension hiện hỗ trợ để đối chiếu với website.
-
-| Chức năng extension | Phạm vi có trong mã |
-|---|---|
-| **Tài khoản và mở khóa** | Quản lý nhiều ví, tạo hoặc nhập ví, đổi tài khoản, mở khóa và khóa lại. Dữ liệu khóa ví lưu mã hóa trong extension và việc ký qua background vault. |
-| **Asset, Activity, gửi/nhận** | Chọn mạng và xem số dư/lịch sử theo khả năng từng mạng. Solana Devnet/Testnet có luồng gửi SOL. Mainnet trong extension hiện ở chế độ đọc. Base được liệt kê dưới dạng chưa bật. |
-| **Duyệt giao dịch** | Màn riêng hiển thị yêu cầu, nguồn trang khi có, tài sản, nơi nhận, phí và hành động duyệt/từ chối. Các lựa chọn phí phụ thuộc luồng và mạng. |
-| **Earn, Swap và Paymaster** | Có luồng kết nối môi trường Surfpool local. Registry mạng bật các khả năng này trên Surfpool. |
-| **Earn Pro** | Worker và quyền agent đang được thử trong luồng local giữa extension, Bunny Bot và wallet API. Người dùng duyệt khi bật chế độ Pro trong ví. |
-| **Predict** | Xem giá, độ sâu và điều khoản từ Kalshi, chọn phía YES/NO, xem trước khớp mô phỏng và theo dõi paper portfolio. Có thêm chế độ luyện tập bằng bộ kịch bản mẫu. |
-
-Extension, Smart Wallet trên website và Native Basket có mục đích lưu trữ khác nhau. Website hiện kết nối với ví Solana tương thích qua Wallet Standard. Đường ký tích hợp với extension là một quyết định trong phạm vi phát hành.
-
-[Nguồn mạng và giới hạn chức năng](../bunny-wallet-ui/src/networks/catalog.ts) · [Màn duyệt giao dịch](../bunny-wallet-ui/src/approval/TransactionReview.tsx) · [Màn Predict của extension](../bunny-wallet-ui/src/component/PredictionPage.tsx) · [Earn Pro và Bunny Bot](../bunny-bot/README.md) · [Smart Wallet program](../solana-lending/README.md)
+[Bunny Vault](../bunny-vault/README.md) quản lý tiền gửi theo cổ phần trong pool lending và hỗ trợ mở vị thế YES/NO có đòn bẩy. Website dùng ví ngoài tương thích Wallet Standard để ký giao dịch. Smart Wallet Devnet trên website vẫn dùng chương trình cũ và chưa kết nối với Bunny Vault.
 
 ## 8. Quyết định cần duyệt trước vòng tiếp theo
 
@@ -235,7 +238,6 @@ Extension, Smart Wallet trên website và Native Basket có mục đích lưu tr
 | **Sản phẩm mở rộng** | Chốt Tranches và Earn Note tiếp tục ở demo hay vào một đợt phát hành riêng. Lending Mainnet hiện là luồng ký trên ví người dùng. |
 | **Chính sách lending tự động** | Chốt giao thức, mức dự phòng, quyền tự động, điều kiện chuyển giữa lender và cách xử lý khi lender rút chậm hoặc chỉ trả được một phần. |
 | **Cơ chế tiền và chi trả** | Chốt giá phát hành, phí, giới hạn nhận vốn, nguồn dự trữ, quyền ghi kết quả, chính sách sự kiện hoãn và điều kiện quy đổi về Smart Wallet. |
-| **Vai trò của extension** | Chốt extension là ứng dụng hỗ trợ tùy chọn hay nằm trong luồng ký bắt buộc của sản phẩm website. |
 
 ### Sau khi phạm vi được duyệt
 

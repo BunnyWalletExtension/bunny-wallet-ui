@@ -7,6 +7,7 @@ import time
 
 import numpy as np
 
+from abstention import decide, inspect_candidates
 from build import utc
 from checkpoints import DEFAULT_CHECKPOINTS, MODELS, check_weights
 from entity_rank import Engine, compare
@@ -56,8 +57,10 @@ def parse(payload,now):
             value = row.get(name)
             require(isinstance(value,str) and value.strip() and len(value)<=size,name)
         closes = utc(row['closeAt']).timestamp()
+        event = row.get('eventTicker')
+        require(event is None or (isinstance(event,str) and event.strip() and len(event)<=200),'eventTicker')
         if closes>now:
-            docs[row['ticker']] = dict(title=row['title'],text='',closes=closes)
+            docs[row['ticker']] = dict(title=row['title'],text='',closes=closes,event_ticker=event)
     return query,docs
 
 
@@ -98,24 +101,27 @@ class Matcher:
     def match(self,payload):
         text,docs = parse(payload,self.clock())
         if not docs:
-            return dict(method='empty',tickers=[],eligible=0,warnings=[])
+            return dict(method='empty',rawTickers=[],eligible=0,warnings=[],**decide([]))
         engine = Engine(docs)
         query = extract(text)
         _,weighted = engine.lexical(text,query)
         method = 'weighted_bm25'
+        similarities = {}
         if self.encode is not None:
             try:
                 hits = self.dense(engine,text)
             except (RuntimeError,ValueError,MemoryError,OSError):
                 hits = []
             if hits:
+                similarities = {h['doc_id']:h['score'] for h in hits}
                 weighted = rrf(weighted,hits)
                 method = 'weighted_only'
         now = self.clock()
         eligible = {k for k,d in docs.items() if d['closes']>now}
-        keys = [h['doc_id'] for h in weighted if h['doc_id'] in eligible][:3]
-        return dict(method=method if eligible else 'empty',tickers=keys,eligible=len(eligible),
-                    warnings=[warnings(query,engine.signals[k]) for k in keys],
+        keys = [h['doc_id'] for h in weighted if h['doc_id'] in eligible]
+        entries = inspect_candidates(text,keys,docs,engine.signals,similarities)
+        return dict(method=method if eligible else 'empty',rawTickers=keys[:3],eligible=len(eligible),
+                    **decide(entries),warnings=[warnings(query,engine.signals[k]) for k in keys[:3]],
                     revision=REVISION if method=='weighted_only' and eligible else None)
 
 

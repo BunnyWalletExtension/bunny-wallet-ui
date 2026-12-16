@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { decimalUsdc, planIdleLending, usdcUnits, type LiveLending } from "../lib/lending.ts";
+import { decimalUsdc, planIdleLending, usdcUnits, vaultDeposit, type LiveLending } from "../lib/lending.ts";
 import { mainnetWallet } from "../lib/lending-server.ts";
 import { managedAmounts } from "../lib/smart-wallet.ts";
 
@@ -42,4 +42,21 @@ test("a managed plan sizes prediction exposure from the chosen budget and accoun
   assert.deepEqual(managedAmounts("500.000001", 25), { prediction: "125", idle: "375.000001" });
   assert.equal(managedAmounts("500", 25, "501"), null);
   assert.equal(managedAmounts("500", 25, "2e1"), null);
+});
+
+test("Vault deposits the requested amount independently of an existing position", () => {
+  const snapshot: LiveLending = {
+    available: "125.123456", positions: { kamino: { usdc: "70" }, jupiter: null },
+    rates: { kamino: { baseRate: 0.04, observedAt: 1000 }, jupiter: { baseRate: 0.08, observedAt: 1000 } },
+  };
+  const { plan } = vaultDeposit(snapshot, "25.123456", 2000);
+  assert.deepEqual(plan, { state: "ready", amount: "25.123456", reserve: "100", lender: "kamino", baseRate: 0.04 });
+  assert.equal(vaultDeposit(snapshot, "125.123456", 2000).plan?.reserve, "0");
+  assert.equal(vaultDeposit(snapshot, "0.1", 2000).plan?.reserve, "125.023456");
+  for (const amount of ["0", "-1", "0.099999", "0.1000001", "125.123457"]) {
+    assert.ok(vaultDeposit(snapshot, amount, 2000).error);
+  }
+  assert.ok(vaultDeposit(snapshot, "5", 122000).error);
+  assert.ok(vaultDeposit({ ...snapshot, available: null }, "5", 2000).error);
+  assert.ok(vaultDeposit({ ...snapshot, rates: { ...snapshot.rates, kamino: null } }, "5", 2000).error);
 });

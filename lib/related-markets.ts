@@ -7,7 +7,9 @@ export type RelatedMarket = {
   reason: string;
 };
 
-export type RelatedMarketResults = { method: "llm" | "keywords"; markets: RelatedMarket[] };
+export type RelatedMarketResults =
+  | { method: "llm" | "keywords"; markets: RelatedMarket[] }
+  | { method: "preview" | "similarity"; mode: "direct" | "event" | "abstain"; events: string[]; titles?: (string | null)[]; markets: RelatedMarket[] };
 
 const stop = new Set("about after again and are before being could calendar event first follow for from have just like next only over prediction should social still than that the their them then there these they thing this those through today under very want was were what when where which while will with would yet your".split(" "));
 

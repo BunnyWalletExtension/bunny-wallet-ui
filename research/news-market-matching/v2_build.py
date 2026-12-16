@@ -47,7 +47,7 @@ def classify(text, tags='', default=None):
     return dict(topic=primary,subtopic=sub,secondary=[k for k in dict.fromkeys(explicit+inferred) if k!=primary][:3])
 
 
-def market_rows(page,body,as_of):
+def market_rows(page,body,as_of, *, include_unknown=False):
     venue=page['venue']
     kalshi=venue=='Kalshi'
     for event in body['events'] if kalshi else body:
@@ -56,7 +56,9 @@ def market_rows(page,body,as_of):
             labels='Technology' if PATTERNS['Technology'].search(event['title']) else 'Science'
         category=classify(event['title'],labels)
         if not category:
-            continue
+            if not include_unknown:
+                continue
+            category=dict(topic=None,subtopic=None,secondary=[])
         eid=event['event_ticker'] if kalshi else str(event['id'])
         for m in event.get('markets',[]):
             if kalshi:

@@ -14,7 +14,7 @@ const [CONFIG] = pda("CONFIG");
 const ROOT = SystemProgram.programId;
 const discriminator = (name: string) => createHash("sha256").update(name).digest().subarray(0, 8);
 const meta = (pubkey: PublicKey, isWritable = false, isSigner = false) => ({ pubkey, isWritable, isSigner });
-const ata = (owner: PublicKey) => PublicKey.findProgramAddressSync([owner.toBuffer(), TOKEN.toBuffer(), USDC.toBuffer()], ASSOCIATED)[0];
+const ata = (owner: PublicKey, mint = USDC) => PublicKey.findProgramAddressSync([owner.toBuffer(), TOKEN.toBuffer(), mint.toBuffer()], ASSOCIATED)[0];
 
 export class SmartWalletError extends Error {}
 
@@ -25,10 +25,10 @@ export function devnet() {
   });
 }
 
-function units(account: Awaited<ReturnType<Connection["getAccountInfo"]>>, owner: PublicKey) {
+function units(account: Awaited<ReturnType<Connection["getAccountInfo"]>>, owner: PublicKey, mint = USDC) {
   if (!account) return 0n;
   if (!account.owner.equals(TOKEN) || account.data.length < 165 ||
-    !account.data.subarray(0, 32).equals(USDC.toBuffer()) ||
+    !account.data.subarray(0, 32).equals(mint.toBuffer()) ||
     !account.data.subarray(32, 64).equals(owner.toBuffer())) {
     throw new SmartWalletError("Unexpected Devnet USDC account.");
   }
@@ -64,9 +64,9 @@ export async function readSmartWallet(owner: PublicKey) {
     usdc: decimalUsdc(state.balance), fundingUsdc: decimalUsdc(state.funding), setupFee: decimalUsdc(state.fee) };
 }
 
-function createAta(payer: PublicKey, owner: PublicKey, address = ata(owner)) {
+function createAta(payer: PublicKey, owner: PublicKey, address = ata(owner), mint = USDC) {
   return new TransactionInstruction({ programId: ASSOCIATED, data: Buffer.from([1]),
-    keys: [meta(payer, true, true), meta(address, true), meta(owner), meta(USDC), meta(ROOT), meta(TOKEN)] });
+    keys: [meta(payer, true, true), meta(address, true), meta(owner), meta(mint), meta(ROOT), meta(TOKEN)] });
 }
 
 function transfer(from: PublicKey, to: PublicKey, signer: PublicKey, amount: bigint) {
@@ -126,3 +126,5 @@ export async function prepareSmartWallet(owner: PublicKey, action: SmartAction, 
   if (value.err) throw new SmartWalletError("Devnet could not simulate this transaction. Check your test SOL and Devnet USDC balances.");
   return { transaction: Buffer.from(transaction.serialize()).toString("base64"), version: "legacy" as const };
 }
+
+export { USDC, TOKEN, ROOT, ata, units, discriminator, meta, createAta, transfer };

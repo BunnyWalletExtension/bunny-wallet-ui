@@ -316,8 +316,6 @@ body {
 .rate-track span { display: block; height: 100%; border-radius: 4px; background: var(--chart-purple); }
 .rate-track span[data-lender="jupiter"] { background: var(--chart-teal); }
 .rate-axis { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-.lending-overview-link { display: inline-flex; min-height: 44px; align-items: center; gap: 6px; justify-self: start; color: var(--blue); font-size: 13px; font-weight: 620; }
-.lending-overview-link:hover { text-decoration: underline; text-underline-offset: 4px; }
 .paper-controls { margin-top: 12px; }
 .paper-controls summary { cursor: pointer; font-size: 14px; font-weight: 640; }
 .paper-controls[open] > summary { margin-bottom: 13px; }
@@ -401,7 +399,6 @@ body {
 .lending-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .capital-actions { padding-block: 22px 14px; align-items: start; }
 .wallet-panel { display: grid; gap: 4px; min-width: 0; }
-.wallet-panel > .lending-overview-link { margin-inline-start: 4px; }
 .capital-actions .wallet-balance strong { font-size: clamp(32px, 4vw, 46px); }
 .capital-preview h3, .basket-overview h2 { font-size: 18px; letter-spacing: -.03em; }
 .basket-overview .underlying { margin: 0; padding: 0; }

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Website } from "../../../components/website";
+import { Portfolio } from "../../../components/portfolio";
 import "./performance.css";
 
 export const metadata: Metadata = {
@@ -7,5 +7,5 @@ export const metadata: Metadata = {
 };
 
 export default function Dashboard() {
-  return <Website />;
+  return <Portfolio />;
 }

@@ -1,10 +1,11 @@
+import { demoRoot } from "../../../lib/kalshi-demo.ts";
 import {
   HOUR, LOOKBACK_HOURS, PROPOSAL_HORIZON, historicalSignals, releaseId, proposeBasket, shrinkCorrelations,
   type BasketSide, type MarketHistory,
 } from "../../../lib/basket-proposal.ts";
 import { scoreMarket, scorePair, signalVersion } from "../../../lib/kalshi-signals.ts";
 
-const KALSHI = "https://external-api.kalshi.com/trade-api/v2";
+const KALSHI = demoRoot;
 const BATCH_SIZE = 100;
 type Market = {
   ticker: string; title: string; event_ticker: string; market_type: string; status: string;

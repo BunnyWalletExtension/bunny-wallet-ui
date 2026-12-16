@@ -1,260 +1,280 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
-import Image from "next/image";
-import Link from "next/link";
-import { ArrowUpRight, Bell, Bookmark, Compass, ExternalLink, Heart, Landmark, Layers3, MessageCircle, LayoutGrid, Trophy, Bitcoin, Banknote, ChartSpline, Cpu, Music, CloudSun, Plus, SlidersHorizontal, Globe, Gamepad2, Clapperboard, Orbit, ChevronDown, ArrowDownWideNarrow, X, SearchX } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ArrowUp, Bookmark, Check, Newspaper, Plus, RefreshCw, Rss, X } from "lucide-react";
+import { filterArticles, type Article, type NewsFeed, type NewsView, type Topic } from "../lib/news";
+import { useEventJournal } from "./use-event-journal";
 import { useFeed } from "./site-shell";
 import { Modal } from "./dialogs";
-import { Spotlight } from "./spotlight";
-import { defaults, filterStories, orders, type Filters, type Story } from "../lib/discover";
+import { TopicStrip } from "./topic-markets";
+import type { TopicSelection } from "../lib/topic-quotes";
 import { PostMarkets } from "./post-markets";
-import { eventCategories, events, matchesCategory } from "../lib/events";
-import { useEventJournal } from "./use-event-journal";
+import { TopicBrowser } from "./topic-browser";
 
-const views = [
-  { name: "For you", icon: Compass },
-  { name: "Following", icon: Bell },
-  { name: "Saved", icon: Bookmark },
-] as const;
+const publisherLogos: Record<string, string> = {
+  "Al Jazeera": "al-jazeera.png", BBC: "bbc.png", CNBC: "cnbc.png", CoinDesk: "coindesk.jpg",
+  Cointelegraph: "cointelegraph.png", ESPN: "espn.png", HLTV: "hltv.png", MarketWatch: "marketwatch.png",
+  NASA: "nasa.png", "PBS News": "pbs-news.png", "The Guardian": "the-guardian.png", Variety: "variety.png",
+};
 
-const icons = { Politics: Landmark, Sports: Trophy, Crypto: Bitcoin, Economy: Banknote, Finance: ChartSpline,
-  Technology: Cpu, Culture: Music, Weather: CloudSun, Geopolitics: Globe, Esports: Gamepad2, Entertainment: Clapperboard, Science: Orbit };
-const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
+function SourceBadge({ name }: { name: string }) {
+  const logo = publisherLogos[name];
+  if (!logo) return <Newspaper className="source-badge" aria-hidden="true" />;
+  return <img className="source-badge" data-source={name} src={`/publishers/${logo}`}
+    width={40} height={40} alt="" />;
+}
 
-function Post({ post, event, volume }: Story) {
-  const local = Boolean(post.createdAt);
-  const source = local ? post.url : event.sources[0]?.url;
-  const Icon = icons[event.category];
-  const { journal, update } = useEventJournal();
-  const [open, setOpen] = useState(false);
-  const [showMarkets, setShowMarkets] = useState(false);
-  const [feedback, setFeedback] = useState("");
-  const liked = Boolean(journal.likedPosts[post.id]);
-  const saved = Boolean(journal.savedPosts[post.id]);
-  const followed = journal.followed.includes(event.slug);
-  const replies = journal.replies[post.id] ?? [];
+function timeLabel(published: number, now: number) {
+  const minutes = Math.floor((now - published) / 60000);
+  if (minutes < 1) return "Just now";
+  if (minutes < 60) return minutes + "m ago";
+  if (minutes < 1440) return Math.floor(minutes / 60) + "h ago";
+  return new Date(published).toLocaleDateString("en-US", { day: "numeric", month: "short" });
+}
 
-  function toggle(key: "likedPosts" | "savedPosts") {
-    const success = update((previous) => ({
-      ...previous,
-      [key]: { ...previous[key], [post.id]: !previous[key][post.id] },
-    }));
-    if (!success) setFeedback("Could not save this change.");
-  }
-
-  function reply(submission: FormEvent<HTMLFormElement>) {
-    submission.preventDefault();
-    const form = submission.currentTarget;
-    const text = String(new FormData(form).get("reply") ?? "").trim();
-    if (!text) return;
-    const success = update((previous) => ({
-      ...previous,
-      replies: { ...previous.replies, [post.id]: [...(previous.replies[post.id] ?? []), text] },
-    }));
-    setFeedback(success ? "Reply added to your local feed." : "Could not save your reply.");
-    if (success) form.reset();
-  }
-
-  return <article className="social-post" aria-labelledby={`${post.id}-title`}>
-    <header className="story-cover">
-      <Link href={`/events/${event.slug}`} aria-label={event.title}>
-        <Image src={event.cover} alt="" fill unoptimized />
-      </Link>
-      <span><Icon size={14} aria-hidden="true" />{[event.category, ...(event.secondary ?? [])].join(" · ")}</span>
-      <button aria-pressed={saved} aria-label={`${saved ? "Unsave" : "Save"} ${event.title}`} onClick={() => toggle("savedPosts")}>
-        <Bookmark size={18} fill={saved ? "currentColor" : "none"} />
+function NewsCard({ article, index, now, select, activeTopics, activeSource, follow, saved, following, save, matches }: {
+  article: Article; index: number; now: number; select: () => void;
+  activeTopics: Topic[]; activeSource: boolean;
+  follow: () => void; saved: boolean; following: boolean; save: () => void; matches: (selection: TopicSelection) => void;
+}) {
+  const [failed, setFailed] = useState(false);
+  const { id, publisher, title, url, summary, topics, image, published } = article;
+  const stamp = new Date(published);
+  const selection = { article, topic: topics.find(topic => activeTopics.includes(topic)) ?? topics[0], offset: index };
+  const openMarkets = () => matches(selection);
+  return <article className="social-post news-card" aria-labelledby={id}>
+    <header className="post-author">
+      <button className="publisher-name" onClick={select} aria-pressed={activeSource} aria-label={`Filter by ${publisher}`}>
+        <SourceBadge name={publisher} /><strong>{publisher}</strong>
+      </button>
+      <time dateTime={stamp.toISOString()} title={stamp.toLocaleString()}>{timeLabel(published, now)}</time>
+      <button className="post-follow" aria-pressed={following} onClick={follow} aria-label={`${following ? "Unfollow" : "Follow"} ${publisher}`}>
+        {following ? <Check size={15} /> : <Plus size={15} />}{following ? "Following" : "Follow"}
+      </button>
+      <button className="save-story" onClick={save} aria-pressed={saved}
+        aria-label={saved ? "Unsave story" : "Save story"} title={saved ? "Unsave story" : "Save story"}>
+        <Bookmark size={18} aria-hidden="true" fill={saved ? "currentColor" : "none"} />
       </button>
     </header>
-    <div className="story-body">
-      <div className="story-meta">
-        {local ? <span>You · <time dateTime={new Date(post.createdAt!).toISOString()}>{new Date(post.createdAt!).toLocaleDateString()}</time></span>
-          : <span>{event.topic} · {compact.format(volume)} vol. · Demo</span>}
-        <button className="post-follow" type="button" aria-pressed={followed} aria-label={`${followed ? "Unfollow" : "Follow"} ${event.title}`}
-        onClick={() => {
-          const success = update((previous) => ({
-            ...previous,
-            followed: previous.followed.includes(event.slug)
-              ? previous.followed.filter((slug) => slug !== event.slug) : [...previous.followed, event.slug],
-          }));
-          if (!success) setFeedback("Could not update your followed events.");
-        }}><Bell size={15} aria-hidden="true" /> {followed ? "Following" : "Follow"}</button>
-      </div>
-      <h2 id={`${post.id}-title`}><Link href={`/events/${event.slug}`}>{event.markets[0].question} <ArrowUpRight size={18} aria-hidden="true" /></Link></h2>
-      <button className="post-text post-text-button" type="button" onClick={() => setShowMarkets(true)}>{post.text}</button>
-      {source && <a className="post-source" href={source} target="_blank" rel="noreferrer">
-        <ExternalLink size={15} aria-hidden="true" /> {new URL(source).hostname}
-      </a>}
-    </div>
-    <footer className="post-actions">
-      <button type="button" onClick={() => setShowMarkets(true)}><Layers3 size={17} aria-hidden="true" />Related markets</button>
-      <button type="button" aria-pressed={liked} onClick={() => toggle("likedPosts")}><Heart size={17} aria-hidden="true" />{liked ? "Liked" : "Like"}</button>
-      <button type="button" aria-expanded={open} aria-controls={open ? `${post.id}-replies` : undefined}
-        onClick={() => setOpen(!open)}><MessageCircle size={17} aria-hidden="true" />{replies.length ? `${replies.length} ${replies.length === 1 ? "reply" : "replies"}` : "Reply"}</button>
-    </footer>
-    {open && <div className="post-replies" id={`${post.id}-replies`}>
-      {replies.length > 0 && <ul>{replies.map((item, index) => <li key={index}><strong>You</strong><p>{item}</p></li>)}</ul>}
-      <form onSubmit={reply}>
-        <label className="field">Write a reply<textarea name="reply" rows={2} maxLength={400} required /></label>
-        <button className="button outline" type="submit">Reply</button>
-      </form>
-    </div>}
-    {feedback && <p className="muted post-feedback" role="status">{feedback}</p>}
-    {showMarkets && <PostMarkets event={event.slug} text={post.text} close={() => setShowMarkets(false)} />}
+    <a className="news-link" title="Read original" href={url} target="_blank" rel="noreferrer">
+      <h2 id={id}>{title}</h2>
+      {summary && <p>{summary}</p>}
+      {image && !failed && <img src={image} loading="lazy" alt="" referrerPolicy="no-referrer" onError={() => setFailed(true)} />}
+    </a>
+    <TopicStrip selection={selection} open={openMarkets} />
   </article>;
 }
 
-function Composer({ close }: { close: () => void }) {
-  const { update } = useEventJournal();
-  const { filters, change } = useFeed();
-  const [text, setText] = useState("");
-  const [feedback, setFeedback] = useState("");
-  const [sourceOpen, setSourceOpen] = useState(false);
-  const currentEvent = filters.category && events.find(e => matchesCategory(e, filters.category) &&
-    (!filters.topic || e.topic === filters.topic));
-  function publish(submission: FormEvent<HTMLFormElement>) {
-    submission.preventDefault();
-    const form = submission.currentTarget;
-    const data = new FormData(form);
-    const body = text.trim();
-    const event = String(data.get("event") ?? "");
-    if (!body || !events.some(({ slug }) => slug === event)) return;
-    const source = String(data.get("source") ?? "").trim();
-    let url: string | undefined;
-    if (source) {
-      try {
-        const parsed = new URL(source);
-        if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password) throw Error();
-        url = parsed.href;
-      } catch {
-        setFeedback("Enter an HTTP or HTTPS source link.");
-        return;
-      }
-    }
-    const post = { id: crypto.randomUUID(), event, text: body, url, createdAt: Date.now() };
-    const success = update((previous) => ({ ...previous, posts: [...previous.posts, post] }));
-    setFeedback(success ? "Post added to your local feed." : "Could not save your post.");
-    if (success) {
-      form.reset();
-      setText("");
-      change({ ...defaults, order: "Newest posts" });
-      close();
-    }
-  }
+const pageSize = 15;
+const refreshInterval = 5 * 60_000;
+const storyCount = (n: number) => n === 1 ? "1 story" : n + " stories";
 
-  return <Modal title="New post" close={close}>
-      <p className="modal-intro">Your posts and replies are saved in this browser.</p>
-      <form className="post-composer" onSubmit={publish}>
-        <label className="field"><span className="visually-hidden">Write a post</span>
-          <textarea placeholder="What are you following?" value={text} onChange={(change) => setText(change.target.value)}
-            maxLength={600} rows={3} required />
-        </label>
-        <div className="composer-controls">
-          <label className="field"><span className="visually-hidden">Event for your post</span><select name="event" required defaultValue={currentEvent ? currentEvent.slug : ""}>
-            <option value="" disabled>Link an event</option>
-            {eventCategories.filter(c => events.some(e => e.category === c)).map(category => <optgroup label={category} key={category}>
-              {events.filter(e => e.category === category).map(({ slug, title }) => <option value={slug} key={slug}>{title}</option>)}
-            </optgroup>)}
-          </select></label>
-          <button className="button outline" type="button" aria-expanded={sourceOpen} onClick={() => setSourceOpen(!sourceOpen)}>Add source</button>
-          <button className="button dark" type="submit" disabled={!text.trim()}>Post</button>
-        </div>
-        {sourceOpen && <label className="field">Source URL<input name="source" type="url" maxLength={2048} placeholder="https://" /></label>}
-        {feedback && <p className="muted" role="status">{feedback}</p>}
-      </form>
-
-  </Modal>;
+function toggleItem<T>(items: T[], item: T) {
+  return items.includes(item) ? items.filter(value => value !== item) : [...items, item];
 }
 
-const toggles = [
-  ["hideSports", "Hide sports"], ["hideCrypto", "Hide crypto"], ["sourcesOnly", "With a source link"],
-] as const;
-
 export function Discover() {
-  const { journal } = useEventJournal();
-  const { filters, change } = useFeed();
-  const [writing, setWriting] = useState(false);
-  const [allTopics, setAllTopics] = useState(false);
-  const [expanded, setExpanded] = useState(false);
-  const { category, view, topic, search, order } = filters;
-  const matching = filterStories(filters, journal);
-  const topics = events.filter(e => category && matchesCategory(e, category)).map(e => e.topic);
-  const active = toggles.filter(([key]) => filters[key]).length;
-  const filtered = Boolean(category || active || search.trim() || view !== "For you");
+  const { search, setSearch } = useFeed();
+  const { journal, update } = useEventJournal();
+  const [view, setView] = useState<NewsView>("Latest");
+  const [topics, setTopics] = useState<Topic[]>([]);
+  const [sources, setSources] = useState<string[]>([]);
+  const [sourcesOpen, setSourcesOpen] = useState(false);
+  const sourcesChanged = useRef(false);
+  const [match, setMatch] = useState<TopicSelection>();
+  const [feed, setFeed] = useState<NewsFeed>();
+  const [incoming, setIncoming] = useState<NewsFeed>();
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [now, setNow] = useState(0);
+  const [limit, setLimit] = useState(pageSize);
+  const more = useRef<HTMLButtonElement>(null);
+  const request = useRef<AbortController | null>(null);
+  const latest = useRef("");
+  const lastCheck = useRef(0);
 
-  function choose(category: string) {
-    setAllTopics(false);
-    change({ category, topic: "", ...(category === "Sports" && { hideSports: false }),
-      ...(category === "Crypto" && { hideCrypto: false }) });
+  const refresh = useCallback(async (automatic = false) => {
+    if (request.current) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setLoading(true);
+    try {
+      const response = await fetch("/api/news", { cache: "no-store", signal: controller.signal });
+      if (!response.ok) throw Error();
+      const data: NewsFeed = await response.json();
+      if (controller.signal.aborted) return;
+      lastCheck.current = data.checked;
+      const head = data.articles[0]?.id;
+      if (automatic && latest.current && head !== latest.current && window.scrollY > 120) {
+        setIncoming(data);
+      } else {
+        setFeed(data);
+        setIncoming(undefined);
+        latest.current = head;
+      }
+      setNow(Date.now());
+      setError("");
+    } catch {
+      if (!controller.signal.aborted) setError("Could not refresh the news feed. Try again.");
+    } finally {
+      if (!controller.signal.aborted) { setLoading(false); request.current = null; }
+    }
+  }, []);
+
+  useEffect(() => {
+    setNow(Date.now());
+    void refresh();
+    const tick = window.setInterval(() => setNow(Date.now()), 60000);
+    const poll = window.setInterval(() => { if (!document.hidden) void refresh(true); }, refreshInterval);
+    function resume() {
+      if (document.hidden) return;
+      setNow(Date.now());
+      if (Date.now() - lastCheck.current >= refreshInterval) void refresh(true);
+    }
+    document.addEventListener("visibilitychange", resume);
+    return () => {
+      document.removeEventListener("visibilitychange", resume);
+      clearInterval(tick); clearInterval(poll);
+      request.current?.abort(); request.current = null;
+    };
+  }, [refresh]);
+
+  const news = feed?.articles ?? [];
+  const publishers = [...new Set([...news.map(a => a.publisher), ...journal.publishers,
+    ...Object.values(journal.savedNews).map(a => a.publisher), ...sources])].sort();
+  // Count before applying source selection so each row shows how many stories it would add.
+  const candidates = filterArticles(news, journal.savedNews, journal.publishers, view, topics, [], search);
+  const totals = new Map<string, number>();
+  for (const article of candidates) totals.set(article.publisher, (totals.get(article.publisher) ?? 0) + 1);
+  const results = sources.length ? candidates.filter(article => sources.includes(article.publisher)) : candidates;
+  const hasMore = limit < results.length;
+  useEffect(() => { setLimit(pageSize); }, [topics, search, sources, view]);
+  useEffect(() => {
+    if (!hasMore || !more.current || !window.IntersectionObserver) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) setLimit(n => n + pageSize);
+    }, { rootMargin: "400px" });
+    observer.observe(more.current);
+    return () => observer.disconnect();
+  }, [hasMore, limit]);
+
+  function togglePublisher(name: string) {
+    const success = update(prev => ({ ...prev, publishers: toggleItem(prev.publishers, name) }));
+    setNotice(success ? "" : "Could not save your followed sources.");
+  }
+  function toggleSave(article: Article) {
+    const success = update(prev => {
+      const savedNews = { ...prev.savedNews };
+      if (savedNews[article.id]) delete savedNews[article.id];
+      else savedNews[article.id] = article;
+      return { ...prev, savedNews };
+    });
+    setNotice(success ? "" : "Could not save this story in your browser.");
+  }
+  function onFilterChange() {
+    if (sourcesOpen) sourcesChanged.current = true;
+    else window.scrollTo({ top: 0, behavior: "instant" });
+  }
+  function selectTopic(topic: Topic) {
+    setTopics(prev => toggleItem(prev, topic));
+    onFilterChange();
+  }
+  function selectSource(name: string) {
+    setSources(prev => toggleItem(prev, name));
+    onFilterChange();
+  }
+  function clear() {
+    setSearch("");
+    setTopics([]);
+    setSources([]);
+    onFilterChange();
+  }
+  function closeSources() {
+    setSourcesOpen(false);
+    if (sourcesChanged.current) window.scrollTo({ top: 0, behavior: "instant" });
+    sourcesChanged.current = false;
   }
 
-  return <main id="main" className="content-section discovery">
-    <div className="topic-browser">
-    <div id="topics" className="category-strip" data-open={allTopics} role="group" aria-label="Filter posts by topic">
-      <button aria-pressed={!category} onClick={() => choose("")}><LayoutGrid size={16} aria-hidden="true" />All topics</button>
-      {eventCategories.map(item => {
-        const Icon = icons[item];
-        return <button key={item} aria-pressed={category === item} onClick={e => {
-          choose(item);
-          const button = e.currentTarget;
-          requestAnimationFrame(() => button.scrollIntoView({ block: "nearest", inline: "nearest" }));
-        }}><Icon size={17} aria-hidden="true" />{item}</button>;
-      })}
-      <Link href="/app#baskets"><Layers3 size={16} aria-hidden="true" />Basket Studio <ArrowUpRight size={14} aria-hidden="true" /></Link>
-    </div>
-    <button className="more-topics" aria-label={allTopics ? "Collapse topics" : "Expand topics"}
-      aria-expanded={allTopics} aria-controls="topics" onClick={() => setAllTopics(!allTopics)}>
-      <ChevronDown size={18} />
-    </button>
-    </div>
+  const filtered = Boolean(topics.length || sources.length || search.trim());
+  const sourceList = <div className="publisher-list" role="group" aria-label="Filter by source">
+    {publishers.map(name => <button key={name} aria-pressed={sources.includes(name)} onClick={() => selectSource(name)}>
+      <SourceBadge name={name} />{name}
+      <span className="source-total" aria-hidden="true" title={storyCount(totals.get(name) ?? 0)}>
+        <Check className="source-check" size={15} strokeWidth={2.5} />
+        {loading && !feed ? "–" : totals.get(name) ?? 0}
+      </span>
+    </button>)}
+    {!publishers.length && <p className="muted">{loading ? "Loading sources…" : "No sources available."}</p>}
+    {feed && feed.unavailable.length > 0 && <details><summary>Feed updates unavailable ({feed.unavailable.length})</summary>
+      {feed.unavailable.map(s => <p key={s}>{s}</p>)}</details>}
+  </div>;
 
-    {!filtered && <Spotlight />}
-    <section aria-labelledby="feed-title">
+  return <main id="main" className="content-section discovery news-discover">
+    <TopicBrowser topics={topics} toggle={selectTopic} reset={() => { setTopics([]); onFilterChange(); }}
+      openSources={() => setSourcesOpen(true)} />
+    <section className="feed-stream" aria-label="News feed">
+      <h1 className="visually-hidden" id="feed-title">{view} news</h1>
       <div className="feed-bar">
-        <h1 id="feed-title">{category || "Event feed"}</h1>
-        <div className="feed-tabs" role="group" aria-label="Feed views">
-          {views.map(({ name, icon: Icon }) => <button key={name} aria-pressed={view === name} onClick={() => change({ view: name })}>
-            <Icon size={16} aria-hidden="true" />{name}
-          </button>)}
+        <div className="feed-tabs" role="group" aria-label="News views">
+          {(["Latest", "Following", "Saved"] as const).map(name => <button key={name} aria-pressed={view === name}
+            onClick={() => { setView(name); window.scrollTo({ top: 0 }); }}>{name}</button>)}
         </div>
-        <div className="feed-controls">
-          <label className="sort-order"><ArrowDownWideNarrow size={17} aria-hidden="true" />
-            <select aria-label="Sort posts" value={order} onChange={e => change({ order: e.target.value as Filters["order"] })}>
-              {orders.map(value => <option key={value}>{value}</option>)}
-            </select><ChevronDown size={14} aria-hidden="true" />
-          </label>
-          <button aria-expanded={expanded} aria-controls="feed-options" onClick={() => setExpanded(!expanded)}>
-            <SlidersHorizontal size={16} aria-hidden="true" />Filters{active > 0 && " (" + active + ")"}
-          </button>
+        <button className="filter-toggle" aria-label="Refresh news" title="Refresh news" disabled={loading} onClick={() => refresh()}>
+          <RefreshCw size={17} aria-hidden="true" />
+        </button>
+      </div>
+      {filtered && <div className="filter-summary news-selection">
+        <div className="selection-chips">
+          {topics.map(topic => <button key={topic} className="topic-reset" aria-label={`Remove ${topic}`}
+            onClick={() => selectTopic(topic)}>{topic}<X size={14} /></button>)}
+          {sources.map(source => <button key={source} className="source-reset" aria-label={`Remove ${source}`}
+            onClick={() => selectSource(source)}><SourceBadge name={source} />{source}<X size={14} /></button>)}
         </div>
-        <button className="button dark create-post" onClick={() => setWriting(true)}><Plus size={18} aria-hidden="true" />New post</button>
-      </div>
-      <div id="feed-options" hidden={!expanded} className="feed-options">
-        {toggles.map(([key, label]) => <label key={key}>
-          <input type="checkbox" checked={filters[key]} onChange={e => {
-            const clearCategory = key === "hideSports" && category === "Sports" || key === "hideCrypto" && category === "Crypto";
-            change({ [key]: e.target.checked, ...(clearCategory && { category: "", topic: "" }) });
-          }} />{label}
-        </label>)}
-      </div>
-      {filtered && <div className="filter-summary">
-        {topics.length > 1 && <div role="group" aria-label="Subtopic">
-          {["", ...topics].map(t => <button key={t} aria-pressed={topic === t} onClick={() => change({ topic: t })}>{t || "All"}</button>)}
-        </div>}
-        <span role="status">{matching.length} {matching.length === 1 ? "post" : "posts"}</span>
-        <button onClick={() => change(defaults)}><X size={15} aria-hidden="true" />Clear all</button>
+        <button onClick={clear}>Clear all</button>
       </div>}
-
+      {incoming && <button className="new-stories" onClick={() => {
+        setFeed(incoming); latest.current = incoming.articles[0].id; setIncoming(undefined); window.scrollTo({ top: 0 });
+      }}><ArrowUp size={15} /> New stories</button>}
+      {error && <p role="alert" className="error">{error}</p>}
+      {notice && <p role="alert" className="error">{notice}</p>}
+      {feed?.stale && <p className="muted">Some sources are showing their last successful update.</p>}
+      {loading && !feed && !results.length && <div className="news-skeleton" aria-hidden="true"><i /><i /><i /></div>}
       <div className="feed-posts">
-        {matching.map(item => <Post key={item.post.id} {...item} />)}
-        {!matching.length && <div className="event-empty">
-          <SearchX size={26} aria-hidden="true" />
-          <p>{search.trim() || category || active ? "No posts match your filters."
-            : view === "Following" ? "Follow an event to see its posts here." : "Save a post to come back to it later."}</p>
-          <button className="button outline" onClick={() => change(defaults)}>Show all posts</button>
-        </div>}
+        {results.slice(0, limit).map((article, index) => <NewsCard key={article.id} index={index} article={article} now={now}
+          select={() => selectSource(article.publisher)}
+          activeTopics={topics} activeSource={sources.includes(article.publisher)}
+          following={journal.publishers.includes(article.publisher)} follow={() => togglePublisher(article.publisher)}
+          saved={!!journal.savedNews[article.id]} save={() => toggleSave(article)} matches={setMatch} />)}
       </div>
+      {!loading && !results.length && <div className="event-empty">
+        <Newspaper size={28} />
+        <p>{filtered ? "No stories match these filters." : view === "Saved" ? "Save a story to read it later in this browser."
+          : view === "Following" ? "Follow a source to see its stories here." : "No recent stories available."}</p>
+        <button className="button outline" onClick={error ? () => refresh() : filtered ? clear : () => setView("Latest")}>
+          {error ? "Try again" : filtered ? "Clear filters" : "See latest news"}</button>
+      </div>}
+      {hasMore && <button ref={more} className="feed-end" onClick={() => setLimit(n => n + pageSize)}>Load more</button>}
+      {!!results.length && <button className="feed-end" onClick={() => window.scrollTo({ top: 0 })}><ArrowUp size={15} /> Back to top</button>}
     </section>
-    {writing && <Composer close={() => setWriting(false)} />}
+    <aside className="feed-rail" aria-label="News sources">
+      <div className="source-panel">
+        <h2><Rss size={18} /> Sources
+          {sources.length > 0 && <button className="reset-sources" onClick={() => { setSources([]); onFilterChange(); }}>Clear ({sources.length})</button>}
+        </h2>
+        {sourceList}
+      </div>
+      <p className="demo-note">Checked every 5 minutes. Follows and saved stories stay in this browser.</p>
+    </aside>
+    {sourcesOpen && <Modal title="Sources" close={closeSources}>
+      <div className="source-picker">
+        {sourceList}
+        <div className="source-commands">
+          <button disabled={!sources.length} onClick={() => { setSources([]); onFilterChange(); }}>Reset</button>
+          <button className="button dark" onClick={closeSources}>Show {storyCount(results.length)}</button>
+        </div>
+      </div>
+    </Modal>}
+    {match && <PostMarkets key={match.article.id} news={match.article.id} selection={match} text={match.article.title} close={() => setMatch(undefined)} />}
   </main>;
 }

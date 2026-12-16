@@ -38,7 +38,7 @@ export const orders = ["24h volume", "Biggest movers", "Competitive", "Newest po
 export const defaults = { category: "", topic: "", search: "", view: "For you", order: orders[0] as typeof orders[number],
   hideSports: false, hideCrypto: false, sourcesOnly: false };
 export type Filters = typeof defaults;
-type Journal = { posts: FeedPost[]; followed: string[]; savedPosts: Record<string, boolean> };
+type Journal = { picks?: Record<string, "YES" | "NO">; posts: FeedPost[]; followed: string[]; savedPosts: Record<string, boolean> };
 
 export function filterStories(filters: Filters, journal: Journal) {
   const query = filters.search.trim().toLowerCase();
@@ -47,6 +47,8 @@ export function filterStories(filters: Filters, journal: Journal) {
     return match ? [{ ...match, post }] : [];
   });
   return [...local, ...stories].filter(({ event, post }) => {
+    // A practice pick belongs to the event, even when several posts discuss it.
+    if (filters.view === "My picks" && (post.createdAt || !journal.picks?.[event.slug])) return false;
     if (filters.view === "Saved" && !journal.savedPosts[post.id]) return false;
     if (filters.view === "Following" && !journal.followed.includes(event.slug)) return false;
     if (!matchesCategory(event, filters.category)) return false;

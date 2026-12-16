@@ -1,0 +1,40 @@
+Publisher icons for Discover
+
+Original website icons. Google S2 URLs identify the publisher domain used to retrieve cached favicons.
+ICO files use the largest embedded PNG, extracted without re-encoding.
+
+Al Jazeera (al-jazeera.png)
+https://www.aljazeera.com/favicon_aje.ico
+
+BBC (bbc.png)
+https://www.google.com/s2/favicons?domain=www.bbc.co.uk&sz=128
+
+CNBC (cnbc.png)
+https://www.cnbc.com/favicon.ico
+
+CoinDesk (coindesk.jpg)
+https://www.google.com/s2/favicons?domain=www.coindesk.com&sz=128
+
+Cointelegraph (cointelegraph.png)
+https://cointelegraph.com/apple-touch-icon.png
+
+ESPN (espn.png)
+https://www.google.com/s2/favicons?domain=www.espn.com&sz=128
+
+HLTV (hltv.png)
+https://www.google.com/s2/favicons?domain=www.hltv.org&sz=128
+
+MarketWatch (marketwatch.png)
+https://mw3.wsj.net/mw5/content/images/favicons/apple-touch-icon.png
+
+NASA (nasa.png)
+https://www.nasa.gov/wp-content/plugins/nasa-hds-core-setup/assets/favicons/apple-touch-icon-180x180.png
+
+PBS News (pbs-news.png)
+https://d3i6fh83elv35t.cloudfront.net/static/assets/images/favicon/2024/apple-touch-icon.png
+
+The Guardian (the-guardian.png)
+https://www.google.com/s2/favicons?domain=www.theguardian.com&sz=128
+
+Variety (variety.png)
+https://variety.com/wp-content/themes/pmc-variety-2020/assets/app/icons/apple-touch-icon.png

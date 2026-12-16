@@ -3,55 +3,73 @@
 import { createContext, useContext, useState, useEffect, useRef, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowUpRight, Compass, Layers3, Rabbit, Wallet, ChartNoAxesCombined, Search } from "lucide-react";
-import { defaults, type Filters } from "../lib/discover";
-import { MarketDialog } from "./dialogs";
+import { ArrowUpRight, Compass, Layers3, Rabbit, Wallet, Vault, Search, X } from "lucide-react";
 import { useLending } from "./live-lending";
 
-const FeedContext = createContext({ filters: defaults, change: (_patch: Partial<Filters>) => {} });
+const FeedContext = createContext({ search: "", setSearch: (_value: string) => {} });
 export const useFeed = () => useContext(FeedContext);
 
 function FeedSearch() {
-  const { filters, change } = useFeed();
+  const { search, setSearch } = useFeed();
   const input = useRef<HTMLInputElement>(null);
+  const [visible, setVisible] = useState(false);
+  const placeholder = "Search news and sources";
+  const expanded = visible || !!search;
+  function open() {
+    if (input.current?.offsetWidth) input.current.focus();
+    else setVisible(true);
+  }
+  useEffect(() => {
+    if (visible) input.current?.focus();
+  }, [visible]);
   useEffect(() => {
     function focus(event: KeyboardEvent) {
       if (event.key !== "/" || event.altKey || event.ctrlKey || event.metaKey || document.querySelector("dialog[open]") ||
         (event.target instanceof HTMLElement && event.target.closest("input, textarea, select, [contenteditable]"))) return;
       event.preventDefault();
-      input.current?.focus();
+      open();
     }
     window.addEventListener("keydown", focus);
     return () => window.removeEventListener("keydown", focus);
   }, []);
-  return <label className="event-search feed-search">
+  return <>
+    <button className="search-trigger" aria-label={expanded ? "Close search" : "Search feed"}
+      aria-expanded={expanded} aria-controls="feed-search" onClick={() => {
+        if (expanded) {
+          setSearch("");
+          setVisible(false);
+        } else open();
+      }}>{expanded ? <X size={18} /> : <Search size={18} />}</button>
+    <label id="feed-search" className="event-search feed-search" data-visible={expanded}>
     <Search size={17} aria-hidden="true" />
-    <input ref={input} type="search" aria-label="Search events and posts" placeholder="Search events and posts"
-      value={filters.search} onChange={e => change({ search: e.target.value })} />
+    <input ref={input} type="search" aria-label={placeholder} placeholder={placeholder}
+      value={search} onChange={e => { setSearch(e.target.value); window.scrollTo({ top: 0, behavior: "instant" }); }} />
     <kbd aria-hidden="true">/</kbd>
-  </label>;
+  </label></>;
 }
 
 export function SiteShell({ children }: { children: ReactNode }) {
-  const [filters, setFilters] = useState(defaults);
-  const change = (patch: Partial<Filters>) => setFilters(prev => ({ ...prev, ...patch }));
-  const [markets, setMarkets] = useState(false);
+  const [search, setSearch] = useState("");
   const { address, openWallet } = useLending();
   const path = usePathname();
-  const page = path === "/app" ? "portfolio" : "discover";
-  return <FeedContext.Provider value={{ filters, change }}><div className="site-shell" data-page={page}>
+  const page = path === "/vault" ? "vault" : (path === "/app" || path === "/app/tools") ? "portfolio" : "discover";
+  const searchable = path === "/";
+  useEffect(() => {
+    if (!searchable) setSearch("");
+  }, [searchable]);
+  return <FeedContext.Provider value={{ search, setSearch }}><div className="site-shell" data-page={page}>
     <a className="skip-link" href="#main">Skip to content</a>
-    <header className={path === "/" ? "site-header searchable" : "site-header"} id="top">
+    <header className={searchable ? "site-header searchable" : "site-header"} id="top">
       <Link className="wordmark" href="/" aria-label="BunnyWallet home">
         <span className="brand-mark"><Rabbit size={25} strokeWidth={1.8} aria-hidden="true" /></span>BunnyWallet
       </Link>
-      {path === "/" && <FeedSearch />}
+      {searchable && <FeedSearch />}
       <nav className="main-nav" aria-label="Main navigation">
         <Link href="/" aria-current={page === "discover" ? "page" : undefined}><Compass size={16} aria-hidden="true" /> Discover</Link>
         <Link href="/app" aria-current={page === "portfolio" ? "page" : undefined}><Layers3 size={16} aria-hidden="true" /> Portfolio</Link>
-        <button type="button" onClick={() => setMarkets(true)}><ChartNoAxesCombined size={17} aria-hidden="true" /> Markets</button>
+        <Link href="/vault" aria-current={page === "vault" ? "page" : undefined}><Vault size={17} aria-hidden="true" /> Vault</Link>
       </nav>
-      {address ? <Link href="/app#lending" className="button header-action">
+      {address ? <Link href="/app/tools#lending" className="button header-action">
         {address.slice(0, 4)}…{address.slice(-4)} <Wallet size={16} aria-hidden="true" />
       </Link> : <button type="button" className="button header-action" onClick={openWallet}>
         Connect wallet <Wallet size={16} aria-hidden="true" />
@@ -62,6 +80,5 @@ export function SiteShell({ children }: { children: ReactNode }) {
       <Link className="wordmark" href="/"><span className="brand-mark"><Rabbit size={23} strokeWidth={1.8} aria-hidden="true" /></span>BunnyWallet</Link>
       <a href="#top">Back to top <ArrowUpRight size={15} aria-hidden="true" /></a>
     </footer>
-    {markets && <MarketDialog close={() => setMarkets(false)} />}
   </div></FeedContext.Provider>;
 }

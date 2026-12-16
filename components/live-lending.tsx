@@ -1,14 +1,13 @@
 "use client";
 
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import Link from "next/link";
-import { ArrowDownToLine, ArrowRight, ArrowUpRight, Coins, Copy, RefreshCw, Wallet as WalletIcon } from "lucide-react";
+import { ArrowDownToLine, ArrowUpRight, RefreshCw } from "lucide-react";
 import { getWallets } from "@wallet-standard/app";
 import { StandardConnect, StandardDisconnect, StandardEvents, type StandardConnectFeature,
   type StandardDisconnectFeature, type StandardEventsFeature } from "@wallet-standard/features";
 import { SolanaSignAndSendTransaction, type SolanaSignAndSendTransactionFeature } from "@solana/wallet-standard-features";
 import bs58 from "bs58";
-import { decimalUsdc, depositLender, lenders, planIdleLending, providers, reserveUnits, usdcUnits, type IdlePlan,
+import { decimalUsdc, depositLender, lenders, providers, usdcUnits, vaultDeposit, type IdlePlan,
   type Lender, type LiveLending as Snapshot } from "../lib/lending";
 import { Modal } from "./dialogs";
 import { SmartWalletCard } from "./smart-wallet";
@@ -21,17 +20,8 @@ type Review = { lender: Lender; amount: string | null; address: string };
 type Receipt = { signature: string; state: "pending" | "confirmed" | "failed" };
 const MAINNET = "solana:mainnet";
 const percent = new Intl.NumberFormat("en-US", { style: "percent", minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const shortened = (address: string) => `${address.slice(0, 6)}…${address.slice(-4)}`;
-const reserveKey = (address: string) => `bunnywallet.idle-reserve.${address}`;
 const number = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 6 });
 const displayUsdc = (balance: string) => number.format(Number(balance));
-const idleMessages = {
-  invalidReserve: "Enter a valid USDC reserve.",
-  balanceUnavailable: "Reading wallet balance…",
-  noIdle: "No USDC above your wallet reserve.",
-  noRoute: "Kamino quote unavailable or the idle balance is below the minimum.",
-};
-
 class LendingResponseError extends Error {
   constructor(message: string, readonly status: number) { super(message); }
 }
@@ -52,15 +42,12 @@ function useLendingController() {
   const [working, setWorking] = useState("");
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [revision, refresh] = useState(0);
-  const [reserve, setReserve] = useState<{ owner: string; value: string }>();
-  const [showReserve, setShowReserve] = useState(false);
   const [withdraw, setWithdraw] = useState<Lender>();
   const [withdrawAmount, setWithdrawAmount] = useState("");
   const [receipt, setReceipt] = useState<Receipt>();
   const [error, setError] = useState("");
   const [walletError, setWalletError] = useState("");
   const [lookupError, setLookupError] = useState(false);
-  const [copied, setCopied] = useState(false);
   const address = connected?.account.address ?? "";
 
   useEffect(() => {
@@ -72,16 +59,6 @@ function useLendingController() {
     update();
     return () => { offRegister(); offUnregister(); };
   }, []);
-
-  useEffect(() => {
-    setShowReserve(false);
-    setCopied(false);
-    if (!address) return;
-    let value = "0";
-    try { value = localStorage.getItem(reserveKey(address)) ?? "0"; }
-    catch { /* The reserve still works for this session when storage is unavailable. */ }
-    setReserve({ owner: address, value: reserveUnits(value) === null ? "0" : value });
-  }, [address]);
 
   useEffect(() => {
     const wallet = connected?.wallet;
@@ -168,8 +145,6 @@ function useLendingController() {
   const versions = features?.[SolanaSignAndSendTransaction]?.supportedTransactionVersions ?? [];
   const supportsKamino = versions.includes(lenders[depositLender].version);
   const venues = supportsKamino ? [depositLender] : [];
-  const walletReserve = reserve?.owner === address ? reserve.value : null;
-  const plan = walletReserve !== null && snapshot?.wallet === address ? planIdleLending(snapshot, walletReserve, venues) : undefined;
   const pending = receipt?.state === "pending";
 
   function submitWithdrawal(lender: Lender) {
@@ -222,14 +197,15 @@ function useLendingController() {
     } finally { busy.current = false; setWorking(""); }
   }
 
-  async function signSmart(payload: object) {
+  async function signSmart(payload: object, endpoint: "/api/smart-wallet" | "/api/bunny-vault" = "/api/smart-wallet") {
     const current = session.current;
     const chain = "solana:devnet";
+    if ("expectedOwner" in payload && payload.expectedOwner!==current?.account.address) throw new Error("Wallet changed.");
     if (!current?.account.chains.includes(chain)) throw new Error("Enable Solana Devnet in your connected wallet.");
     if (busy.current) throw new Error("Finish the current wallet request first.");
     busy.current = true;
     try {
-      const response = await fetch("/api/smart-wallet", { method: "POST", headers: { "content-type": "application/json" },
+      const response = await fetch(endpoint, { method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ ...payload, wallet: current.account.address }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error);
@@ -245,8 +221,6 @@ function useLendingController() {
   }
 
   const rates = snapshot?.rates;
-  const active = plan?.state === "ready" ? plan : null;
-
   function openWallet() {
     setWalletError("");
     choose(true);
@@ -254,19 +228,6 @@ function useLendingController() {
 
   function closeWallet() {
     if (!busy.current) choose(false);
-  }
-
-  function changeReserve(value: string) {
-    setReserve({ owner: address, value });
-    if (reserveUnits(value) !== null) {
-      try { localStorage.setItem(reserveKey(address), value); }
-      catch { /* Use the reserve for this session. */ }
-    }
-  }
-
-  async function copyAddress() {
-    try { await navigator.clipboard.writeText(address); setCopied(true); }
-    catch { setError("Could not copy the wallet address."); }
   }
 
   function openWithdrawal(lender: Lender) {
@@ -277,11 +238,19 @@ function useLendingController() {
 
   return {
     address, connected, openWallet, closeWallet, connect, disconnect, choosing, wallets, walletError,
-    available, active, positions, rates, working, pending, error, receipt, lookupError, plan,
-    walletReserve, showReserve, setShowReserve, changeReserve, copied, copyAddress, supportsKamino,
+    available, positions, rates, working, pending, error, receipt, lookupError, supportsKamino,
     withdraw, setWithdraw, withdrawAmount, setWithdrawAmount, openWithdrawal, submitWithdrawal, signSmart,
     refreshRates: () => refresh((previous) => previous + 1),
-    lendIdle: () => active && void sign({ lender: active.lender, amount: active.amount, address }, "lend-idle", active),
+    depositQuote: (amount: string) => vaultDeposit(snapshot?.wallet === address ? snapshot : undefined, amount),
+    submitDeposit: (review: Extract<IdlePlan, { state: "ready" }>) => {
+      const { plan } = vaultDeposit(snapshot?.wallet === address ? snapshot : undefined, review.amount);
+      if (!supportsKamino || !plan || plan.reserve !== review.reserve || plan.baseRate !== review.baseRate) {
+        setError("Balance or rate changed. Review the deposit again.");
+        refresh(value => value + 1);
+        return;
+      }
+      void sign({ lender: plan.lender, amount: plan.amount, address }, "lend-idle", plan);
+    },
     retryReceipt: () => receipt && setReceipt({ ...receipt }),
     dismissReceipt: () => setReceipt(undefined),
   };
@@ -328,7 +297,6 @@ export function KaminoRateCard() {
       <div><dt>Your Kamino balance</dt><dd>{position ? `${displayUsdc(position.usdc)} USDC` : "—"}</dd></div>
     </dl>
     {lookupError && <p className="muted" role="status">Kamino data is temporarily unavailable.</p>}
-    <Link className="lending-overview-link" href="/app#kamino-lending">Manage Kamino position <ArrowUpRight size={15} aria-hidden="true" /></Link>
   </article>;
 }
 
@@ -338,55 +306,7 @@ export function SmartWalletPanel({ onSmartWallet }: {
   const { address, openWallet, signSmart } = useLending();
   return <section className="wallet-panel" id="lending" aria-labelledby="smart-wallet-title">
     <SmartWalletCard key={address} owner={address} connect={openWallet} sign={signSmart} onSnapshot={onSmartWallet} />
-    <Link className="lending-overview-link" href="/app#kamino-lending">Kamino lending <ArrowUpRight size={15} aria-hidden="true" /></Link>
   </section>;
-}
-
-export function LendingActions() {
-  const { connected, address, available, active, walletReserve, showReserve, setShowReserve,
-    changeReserve, copyAddress, copied, working, pending, openWallet, lookupError, plan, lendIdle, supportsKamino } = useLending();
-  return <article className="vault-card wallet-overview lending-action-card">
-    <div className="vault-card-heading">
-      <h2 id="lend-action-title"><WalletIcon size={19} aria-hidden="true" /> Supply USDC to Kamino</h2>
-      <span className="network-pill"><i /> Mainnet</span>
-    </div>
-    <div className="wallet-balance">
-      <strong>{available == null ? "—" : displayUsdc(available)}</strong><small>USDC available</small>
-    </div>
-    {connected ? <>
-      <div className="wallet-identity">
-        <span title={address}>{connected.wallet.name} · {shortened(address)}</span>
-        <button type="button" className="button plain address-action" aria-label="Copy wallet address"
-          onClick={() => void copyAddress()}><Copy size={15} aria-hidden="true" /> {copied ? "Copied" : "Copy"}</button>
-      </div>
-      <div className="auto-lending-plan">
-        <div className="route-line">
-          <span><Coins size={15} aria-hidden="true" /> Kamino deposit</span>
-          <strong>{active ? `${displayUsdc(active.amount)} USDC → ${lenders[active.lender].name}` : "—"}</strong>
-        </div>
-        <div className="route-line">
-          <span>Keep in wallet</span>
-          <button type="button" className="button plain reserve-action" aria-expanded={showReserve}
-            aria-controls={showReserve ? "wallet-reserve-control" : undefined} onClick={() => setShowReserve(!showReserve)}>
-            {walletReserve === null ? "—" : `${walletReserve || "0"} USDC`} <small>Edit</small>
-          </button>
-        </div>
-        {showReserve && <label className="field" id="wallet-reserve-control">Wallet reserve in USDC
-          <input inputMode="decimal" disabled={Boolean(working)} value={walletReserve ?? "0"}
-            onChange={(event) => changeReserve(event.target.value)} />
-        </label>}
-      </div>
-      {active ? <button type="button" className="button dark earn-action" disabled={Boolean(working) || pending} onClick={lendIdle}>
-        {working || "Supply idle USDC"} <ArrowRight size={17} aria-hidden="true" />
-      </button> : <p className="muted" role="status">{lookupError || plan?.state === "balanceUnavailable" ? "Wallet balance unavailable." :
-        !supportsKamino ? "Connect a wallet that supports versioned Solana transactions." :
-        plan && plan.state !== "ready" ? idleMessages[plan.state] : "Reading wallet balance…"}</p>}
-    </> : <>
-      <p className="muted">Connect your Mainnet wallet to review the Kamino deposit and sign it.</p>
-      <button type="button" className="button dark earn-action" onClick={openWallet}>Connect wallet <ArrowRight size={17} aria-hidden="true" /></button>
-    </>}
-    <p className="muted funding-source">Source · External wallet</p>
-  </article>;
 }
 
 export function LendingPositions() {
@@ -409,6 +329,8 @@ export function LendingPositions() {
         </button>}
       </div>;
     })}
+    {Number(positions?.kamino?.stakedShares ?? 0) > 0 && <a href={lenders.kamino.url} target="_blank" rel="noreferrer">
+      Manage staked shares on Kamino ↗</a>}
     {connected && withdraw && <form className="withdraw-form" onSubmit={(event) => { event.preventDefault(); submitWithdrawal(withdraw); }}>
       {withdraw === "jupiter" ? <label className="field">USDC to withdraw
         <input autoComplete="off" inputMode="decimal" value={withdrawAmount} disabled={Boolean(working)}

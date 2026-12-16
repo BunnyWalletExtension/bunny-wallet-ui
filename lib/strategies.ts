@@ -108,6 +108,9 @@ export type PaperMarketPosition = {
   side: "YES" | "NO";
   quantity: number;
   costCents: number;
+  leverage?: number;
+  result?: "YES" | "NO";
+  settledAt?: number;
   closeAt: string;
 };
 

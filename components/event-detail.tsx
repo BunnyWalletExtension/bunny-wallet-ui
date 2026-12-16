@@ -55,7 +55,7 @@ function BasketPreview({ event }: { event: EditorialEvent }) {
         }));
         setStatus(success ? "Scenario saved to your paper workspace." : "Could not save this scenario.");
       }}>{saved ? "Update saved scenario" : "Save scenario"}</button>
-      <Link href="/app#saved-scenarios" className="event-text-link">View saved scenarios <ArrowUpRight size={16} aria-hidden="true" /></Link>
+      <Link href="/app/tools#saved-scenarios" className="event-text-link">View saved scenarios <ArrowUpRight size={16} aria-hidden="true" /></Link>
       {status && <p className="muted" role="status">{status}</p>}
     </div>
   </section>;

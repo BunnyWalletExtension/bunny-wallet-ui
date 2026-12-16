@@ -1,5 +1,6 @@
 "use client";
 
+import type { Article } from "../lib/news";
 import { useSyncExternalStore } from "react";
 
 type Source = { title: string; url: string; savedAt?: number };
@@ -7,8 +8,11 @@ type SavedBasket = { event: string; budgetCents: number; resultCents: number; ou
 export type FeedPost = { id: string; event: string; text: string; url?: string; createdAt?: number };
 type Journal = {
   followed: string[];
+  publishers: string[];
+  savedNews: Record<string, Article>;
   sources: Record<string, Source[]>;
   notes: Record<string, string[]>;
+  picks: Record<string, "YES" | "NO">;
   forecasts: Record<string, number>;
   baskets: Record<string, SavedBasket>;
   posts: FeedPost[];
@@ -20,7 +24,7 @@ type Journal = {
 const key = "bunnywallet.event-journal.v1";
 const changeEvent = "bunnywallet:event-journal";
 const empty: Journal = {
-  followed: [], sources: {}, notes: {}, forecasts: {}, baskets: {},
+  followed: [], publishers: [], savedNews: {}, picks: {}, sources: {}, notes: {}, forecasts: {}, baskets: {},
   posts: [], likedPosts: {}, savedPosts: {}, replies: {},
 };
 let lastRaw: string | null = null;
