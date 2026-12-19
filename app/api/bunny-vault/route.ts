@@ -1,4 +1,6 @@
-import { activeHolds,prepareHold,releaseHold } from "../../../lib/demo-holds";
+import { oracleStatus,positionLabels } from "../../../lib/oracle-status";
+import { prepareExit, preparePoly, QuoteError } from "../../../lib/poly-vault";
+import { activeHolds,releaseHold } from "../../../lib/demo-holds";
 import { devnetOracle, vaultMint, testTokens, bunnyHealth, bunnyPool } from "../../../lib/bunny-pool-server";
 import { mainnetWallet } from "../../../lib/lending-server";
 import { usdcUnits } from "../../../lib/lending";
@@ -17,11 +19,21 @@ export async function GET(request: Request) {
   if (!devnetOracle) return error("Devnet pool not configured. Deposits and withdrawals are disabled.", 503);
   try {
     if(params.get("view")==="holds" && owner) return Response.json(await activeHolds(owner),{headers});
-    if (new URL(request.url).searchParams.get("view") === "health") {
+    const portfolio=params.get("view")==="portfolio";
+    if (portfolio || params.get("view")==="health") {
       if (!owner) return error("Wallet required.", 400);
-      return Response.json(await bunnyHealth(owner,mint), {headers});
+      const positions = await bunnyHealth(owner,mint,portfolio);
+      if (params.get("asset") !== "tUSD") return Response.json(positions,{headers});
+      const labels=await positionLabels(positions);
+      return Response.json(positions.map(p=>{
+        const info=labels.get(p.market);
+        return {...p,title:info?.title,ticker:info?.ticker};
+      }),{headers});
     }
-    return Response.json(await bunnyPool(owner ?? undefined,undefined,mint), {headers});
+    const pool=await bunnyPool(owner ?? undefined,undefined,mint,params.get("view")==="balances" && params.get("asset")==="tUSD");
+    if(params.get("asset")==="tUSD" && "pool" in pool)
+      return Response.json({...pool,session:await oracleStatus(pool.pool)},{headers});
+    return Response.json(pool,{headers});
   } catch {
     return error("BunnyWallet pool unavailable. Refresh to try again.", 502);
   }
@@ -29,21 +41,26 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   const data = await request.json().catch(() => null);
-  if(process.env.VERCEL && ["reserve","release","claim"].includes(data?.action)) return error("Local Devnet testing only.",503);
+  if(process.env.VERCEL && ["release","claim"].includes(data?.action)) return error("Local Devnet testing only.",503);
   const owner = mainnetWallet(data?.wallet);
   const mint = vaultMint(data?.asset ?? "USDC");
   if (!mint) return error("Unknown token.",400);
+  if(data?.action==="poly-open" || data?.action==="poly-exit"){
+    if(data.asset!=="tUSD" || !owner || request.headers.get("sec-fetch-site")!=="same-origin")
+      return error("Use the Devnet trading page.",403);
+    try { return Response.json(data.action==="poly-exit"?await prepareExit(owner,data):await preparePoly(owner,data),{headers}); }
+    catch(e){return error(e instanceof QuoteError?e.message:"Check Vault tUSD, Devnet SOL and market liquidity.",422)}
+  }
   if (data?.action === "claim" && owner && data.asset === "tUSD") {
     try { return Response.json(await testTokens(owner,mint),{headers}); }
     catch { return error("Faucet unavailable. Check your Devnet SOL balance.",422); }
   }
-  if(owner && data.asset==="USDC" && (data.action==="reserve" || data.action==="release")){
+  if(owner && data.asset==="USDC" && data.action==="release"){
     if(request.headers.get("sec-fetch-site")!=="same-origin")return error("Use BunnyWallet.",403);
     try {
-      return Response.json(data.action==="reserve" ? await prepareHold(owner,data.pool,data.key,data.order) :
-        await releaseHold(owner,data.id),{headers});
+      return Response.json(await releaseHold(owner,data.id),{headers});
     } catch {
-      return error(data.action==="reserve"?"Check available Vault USDC and Devnet SOL. Order not sent.":"Return unavailable. Filled or uncertain orders require a finalized market.",422);
+      return error("Return unavailable. Filled or uncertain orders require a finalized market.",422);
     }
   }
   const amount = typeof data?.amount === "string" ? usdcUnits(data.amount) : null;

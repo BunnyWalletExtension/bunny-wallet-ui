@@ -1,6 +1,6 @@
 import bs58 from "bs58";
 import { depositLender, planIdleLending, reserveUnits, usdcUnits } from "../../../lib/lending";
-import { idleLendingSnapshot, LendingUnavailable, liveLending, mainnetWallet, prepareLending, solana } from "../../../lib/lending-server";
+import { kaminoHistory, idleLendingSnapshot, LendingUnavailable, liveLending, mainnetWallet, prepareLending, solana } from "../../../lib/lending-server";
 
 export const runtime = "nodejs";
 
@@ -9,6 +9,13 @@ const error = (message: string, status: number) => Response.json({ error: messag
 
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
+  if (params.get("view") === "history") {
+    try {
+      return Response.json(await kaminoHistory(), { headers: { "Cache-Control": "public, s-maxage=900" } });
+    } catch {
+      return error("Kamino history unavailable.", 503);
+    }
+  }
   const signature = params.get("signature");
   if (signature !== null) {
     try {

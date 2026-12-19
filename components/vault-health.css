@@ -1,0 +1,29 @@
+.vault-health article { border-top:1px solid var(--line); padding-top:16px; }
+.vault-health article small { display:block; margin-top:10px; }
+.devnet-account { display:flex; flex-wrap:wrap; gap:12px; align-items:center; margin-bottom:20px; }
+.devnet-account span { margin-right:auto; font-size:14px; }
+.devnet-portfolio .vault-health { display:grid; gap:16px; padding:clamp(14px,3vw,28px); border:1px solid var(--line); border-radius:16px; }
+.devnet-portfolio .pool-explorer { display:inline-block; margin-top:8px; color:var(--accent); font-size:14px; }
+.vault-health .health-metrics { display:grid; grid-template-columns:1fr 3fr; gap:20px; background:var(--paper); padding:18px; border-radius:12px; margin-top:12px; }
+.health-score { display:grid; align-content:center; gap:5px; }
+.health-score strong { font-size:32px; color:var(--accent); }
+.health-metrics[data-risk=true] .health-score { color:#ff9ba9; }
+.health-metrics[data-risk=true] strong { color:inherit; }
+.health-metrics dl { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px 20px; }
+.health-metrics dt, .vault-health small { color:var(--muted); font-size:13px; }
+.health-metrics dd { margin:3px 0 0; font-weight:600; }
+@media(max-width:680px){
+  .vault-health .health-metrics { grid-template-columns:1fr; padding:12px; }
+  .health-metrics dl { column-gap:10px; }
+}
+
+.devnet-portfolio { margin-top:20px; }
+.health-metrics details { grid-column:1/-1; border-top:1px solid var(--line); }
+.health-metrics summary { cursor:pointer; display:list-item; align-content:center; min-height:44px; color:var(--muted); font-size:14px; }
+.health-metrics details[open] summary { color:var(--ink); }
+.health-metrics dd { overflow-wrap:anywhere; }
+.vault-health .health-metrics { row-gap:12px; padding-bottom:4px; }
+@media (max-width:520px) {
+  .devnet-account span { width:100%; }
+  .devnet-account .button { flex:1; min-height:44px; padding-inline:8px; }
+}

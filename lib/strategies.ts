@@ -109,7 +109,16 @@ export type PaperMarketPosition = {
   quantity: number;
   costCents: number;
   leverage?: number;
-  result?: "YES" | "NO";
+  result?: "YES" | "NO" | "Liquidated" | "Closed";
+  fee?: number;
+  tradingFee?:number;
+  slippageBps?:number;
+  levelsFilled?:number;
+  executionPrice?:number;
+  openedAt?: number;
+  conditionId?: string;
+  exit?: number;
+  payout?: number;
   settledAt?: number;
   closeAt: string;
 };

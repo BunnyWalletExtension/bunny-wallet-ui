@@ -1,0 +1,31 @@
+[Unit]
+Description=Bunny Vault Devnet delegated marks and liquidation
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+WorkingDirectory=/opt/bunny-mark
+EnvironmentFile=/opt/bunny-mark/devnet.env
+EnvironmentFile=/etc/bunny-mark/public.env
+LoadCredential=signer.json:/etc/bunny-mark/signer.json
+Environment=POLY_DEVNET_ORACLE_FILE=%d/signer.json
+ExecStart=/opt/bunny-mark/node scripts/delegated-keeper.mjs --watch --send
+Restart=always
+RestartSec=10
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+CapabilityBoundingSet=
+UMask=0077
+LimitCORE=0
+MemoryMax=220M
+CPUQuota=35%
+Nice=10
+
+[Install]
+WantedBy=multi-user.target

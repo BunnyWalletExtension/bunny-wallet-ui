@@ -5,28 +5,29 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Topic } from "../lib/news";
 import { browseTopic, type TopicQuote, type TopicQuotes, type TopicSelection } from "../lib/topic-quotes";
 
-const requests = new Map<Topic, { time: number; data: Promise<TopicQuotes> }>();
-function readTopic(topic: Topic) {
-  const cached = requests.get(topic);
+const requests = new Map<string, { time: number; data: Promise<TopicQuotes> }>();
+function readTopic(topic: Topic, venue:string) {
+  const key=venue+topic;
+  const cached = requests.get(key);
   if (cached && Date.now() - cached.time < 30000) return cached.data;
-  const data = fetch("/api/news-markets?topic=" + encodeURIComponent(topic), { cache: "no-store" })
+  const data = fetch("/api/news-markets?topic=" + encodeURIComponent(topic)+"&venue="+venue, { cache: "no-store" })
     .then(async response => {
       if (!response.ok) throw Error("Could not load markets");
       return await response.json() as TopicQuotes;
     });
-  requests.set(topic, { time: Date.now(), data });
+  requests.set(key, { time: Date.now(), data });
   return data;
 }
 
-function useQuotes({ article, topic, offset }: TopicSelection, visible: boolean) {
-  const [snapshot, setSnapshot] = useState<{ topic: Topic; data?: TopicQuotes }>();
+function useQuotes({ article, topic, offset, venue="kalshi" }: TopicSelection, visible: boolean) {
+  const [snapshot, setSnapshot] = useState<{ topic: Topic; venue:string; data?: TopicQuotes }>();
   useEffect(() => {
     if (!visible) return;
     let disposed = false;
     async function update() {
       if (document.hidden) return;
-      const data = await readTopic(topic).catch(() => undefined);
-      if (!disposed) setSnapshot({ topic, data });
+      const data = await readTopic(topic,venue).catch(() => undefined);
+      if (!disposed) setSnapshot({ topic, venue, data });
     }
     void update();
     const timer = window.setInterval(update, 60000);
@@ -36,8 +37,8 @@ function useQuotes({ article, topic, offset }: TopicSelection, visible: boolean)
       clearInterval(timer);
       document.removeEventListener("visibilitychange", update);
     };
-  }, [topic, visible]);
-  const current = snapshot?.topic === topic ? snapshot : undefined;
+  }, [topic, visible, venue]);
+  const current = snapshot?.topic === topic && snapshot.venue === venue ? snapshot : undefined;
   const [expiration, setExpiration] = useState(0);
   const rows = useMemo(() => browseTopic(article, current?.data?.markets ?? [], offset, Date.now()),
     [article, current, offset, expiration, visible]);
@@ -56,7 +57,7 @@ function cents(ask: number) {
 }
 
 function headingFor(row: TopicQuote) {
-  const heading = /\bvs\b/i.test(row.eventTitle) ? row.eventTitle + " · " + row.title
+  const heading = row.series==="PM" ? row.title : /\bvs\b/i.test(row.eventTitle) ? row.eventTitle + " · " + row.title
     : /^(KXBTCD|KXETHD)$/.test(row.series) ? row.eventTitle + " · " + row.title.split(" · ").at(-1)
     : row.title;
   return heading.replaceAll("**", "");
@@ -81,10 +82,10 @@ export function TopicStrip({ selection, open }: { selection: TopicSelection; ope
   const { rows, loading } = useQuotes(selection, visible);
   return <div ref={ref} className="topic-strip">
     {rows.length > 0 ? <button onClick={open} title="Related markets" aria-haspopup="dialog">
-      <span className="quote-caption"><ChartNoAxesCombined size={15} /> Kalshi Demo · More in {selection.topic} <ChevronRight size={16} /></span>
+      <span className="quote-caption"><ChartNoAxesCombined size={15} /> {selection.venue==="polymarket"?"Polymarket":"Kalshi"} · More in {selection.topic} <ChevronRight size={16} /></span>
       <Quote row={rows[0]} />
     </button> : <button className="quote-placeholder" onClick={open} aria-haspopup="dialog">
-      {loading ? "Loading Kalshi markets…" : "Find related markets"} <ChevronRight size={16} />
+      {loading ? "Loading markets…" : "Find related markets"} <ChevronRight size={16} />
     </button>}
   </div>;
 }
@@ -92,8 +93,8 @@ export function TopicStrip({ selection, open }: { selection: TopicSelection; ope
 export function TopicBoard({ selection, open }: { selection: TopicSelection; open: (row: TopicQuote, side: "YES" | "NO") => void }) {
   const { rows, loading, data } = useQuotes(selection, true);
   return <section className="topic-board" aria-label="Other markets in this topic">
-    <h3>More in {selection.topic} · Kalshi Demo</h3>
-    <p className="muted">Select a market for chart & demo order{data && " · " + new Date(data.checked).toLocaleTimeString()}
+    <h3>More in {selection.topic} · {selection.venue==="polymarket"?"Polymarket":"Kalshi"}</h3>
+    <p className="muted">Select a market for chart & order ticket{data && " · " + new Date(data.checked).toLocaleTimeString()}
       {data?.partial && " · Some series unavailable"}</p>
     {loading ? <p role="status">Loading topic markets…</p> : !rows.length ?
       <p className="muted">{data ? "No two-sided quotes available." : "Topic prices are temporarily unavailable."}</p> :

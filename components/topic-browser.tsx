@@ -1,8 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
-import { ArrowUpRight, Landmark, Layers3, LayoutGrid, Trophy, Bitcoin, Banknote, ChartSpline, Cpu, Music, CloudSun,
+import { Landmark, LayoutGrid, Trophy, Bitcoin, Banknote, ChartSpline, Cpu, Music, CloudSun,
   Globe, Gamepad2, Clapperboard, Orbit, ChevronDown, Newspaper, Check } from "lucide-react";
 import type { Topic } from "../lib/news";
 import { eventCategories } from "../lib/events";
@@ -27,7 +26,6 @@ export function TopicBrowser({ topics, toggle, reset, openSources }: {
             <Icon size={17} aria-hidden="true" />{item}
           </button>;
         })}
-        <Link href="/app/tools#baskets"><Layers3 size={16} aria-hidden="true" />Basket Studio <ArrowUpRight size={14} aria-hidden="true" /></Link>
       </div>
       <button className="more-topics" aria-label={allTopics ? "Collapse topics" : "Expand topics"}
         aria-expanded={allTopics} aria-controls="topics" onClick={() => setAllTopics(!allTopics)}>

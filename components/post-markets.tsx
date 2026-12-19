@@ -16,6 +16,7 @@ export function PostMarkets({ event, article, news, selection, text, close }: Ma
   const [error, setError] = useState("");
   const [selected, setSelected] = useState<{ market: RelatedMarket; side: Side }>();
   useEffect(() => {
+    if (selection?.venue==="polymarket") return;
     const request = new AbortController();
     fetch("/api/related-markets", {
       method: "POST", signal: request.signal, headers: { "content-type": "application/json" },
@@ -28,9 +29,9 @@ export function PostMarkets({ event, article, news, selection, text, close }: Ma
       if (!request.signal.aborted) setError(problem instanceof Error ? problem.message : "Could not load related markets.");
     });
     return () => request.abort();
-  }, [event, article, news, text]);
+  }, [event, article, news, text, selection?.venue]);
 
-  if (selected) return <Modal key="order" title="Kalshi Demo · Order ticket" close={close}>
+  if (selected) return <Modal key="order" title={selected.market.ticker.startsWith("PM-")?"Polymarket":"Market details"} close={close}>
     <OrderTicket close={close} {...selected} back={() => setSelected(undefined)} />
   </Modal>;
 
@@ -39,7 +40,7 @@ export function PostMarkets({ event, article, news, selection, text, close }: Ma
     {result && (result.markets.length > 0 || ("mode" in result && result.mode === "event")) && <>
       {result.method === "preview" || result.method === "similarity" ? <>
         {result.mode !== "abstain" && <p className="muted">{result.method === "similarity"
-          ? "Matched by topic and meaning · Kalshi Demo" : "Local matching preview"}</p>}
+          ? "Related markets" : "Local matching preview"}</p>}
         {result.mode === "event" && <section aria-label="Related events">
           <h3>Related events</h3>
           <p className="muted">The story doesn’t identify a specific contract. No order is available.</p>
@@ -51,7 +52,7 @@ export function PostMarkets({ event, article, news, selection, text, close }: Ma
           </div>
         </section>}
       </> : <>
-        <p className="muted">{result.method === "llm" ? "AI-ranked Kalshi matches" : "Kalshi matches by shared terms"} · Demo orders</p>
+        <p className="muted">{result.method === "llm" ? "AI-ranked Kalshi matches" : "Kalshi matches by shared terms"}</p>
       </>}
       {result.markets.length > 0 && <div className="allocation-list">
         {result.markets.map((market) => <article key={market.ticker} className="related-market">

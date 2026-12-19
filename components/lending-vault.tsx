@@ -1,4 +1,5 @@
 "use client";
+import { NetworkPicker } from "./network-picker";
 
 import { useEffect, useState } from "react";
 import { CircleDollarSign, RefreshCw } from "lucide-react";
@@ -7,15 +8,15 @@ import type { BunnyPool } from "../lib/bunny-pool";
 import { decimalUsdc, reserveUnits, usdcUnits } from "../lib/lending";
 import { displayUsdc, useLending } from "./live-lending";
 import { VaultAprChart } from "./vault-apr-chart";
-import { VaultHealth } from "./vault-health";
 
 export function LendingVault({testEnabled}:{testEnabled:boolean}) {
   const { address } = useLending();
-  const [asset,setAsset] = useState("USDC");
+  const [asset,setAsset] = useState(testEnabled?"tUSD":"USDC");
+  useEffect(()=>{if(testEnabled && new URLSearchParams(window.location.search).get("asset")==="USDC")setAsset("USDC")},[testEnabled]);
   return <PoolView key={address+asset} asset={asset} select={testEnabled?setAsset:undefined}/>;
 }
 
-function PoolView({asset,select}:{asset:string;select?:(a:string)=>void}) {
+export function PoolView({asset,select,transfer}:{transfer?:"deposit"|"withdraw";asset:string;select?:(a:string)=>void}) {
   const { address, openWallet, signSmart } = useLending();
   const [holds,setHolds]=useState<Hold[]>([]);
   const [holdError,setHoldError]=useState(false);
@@ -23,11 +24,12 @@ function PoolView({asset,select}:{asset:string;select?:(a:string)=>void}) {
   const [revision, refresh] = useState(0);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
-  const [action, setAction] = useState<"deposit" | "withdraw">("deposit");
+  const [action, setAction] = useState<"deposit" | "withdraw">(transfer??"deposit");
   const [input, setInput] = useState("");
   const [review, setReview] = useState<string>();
   const [working, setWorking] = useState(false);
   const [signature, setSignature] = useState("");
+  const [receipt,setReceipt]=useState("");
   const busy = working || !!signature;
   const limit = reserveUnits((action === "deposit" ? pool?.balance : pool?.withdrawable) ?? "0") ?? 0n;
   const amount = usdcUnits(input);
@@ -63,7 +65,11 @@ function PoolView({asset,select}:{asset:string;select?:(a:string)=>void}) {
         const response = await fetch("/api/smart-wallet?signature=" + signature);
         const { state } = await response.json();
         if (stopped || !["confirmed","failed"].includes(state)) return;
+        stopped=true;
+        clearInterval(timer);
         setSignature("");
+        setReceipt(signature);
+        if(state==="confirmed")window.dispatchEvent(new Event("bunny:positions"));
         setStatus(state === "confirmed" ? "Confirmed on Devnet." : "Transaction failed.");
         refresh(n => n + 1);
       } catch { /* Retry the same signature without submitting again. */ }
@@ -101,12 +107,13 @@ function PoolView({asset,select}:{asset:string;select?:(a:string)=>void}) {
     finally{setWorking(false)}
   }
 
-  async function confirm(claim = false) {
-    if (busy || !pool || (!claim && (!valid || !amount || review !== pool.pool))) return;
+  async function confirm() {
+    if (busy || !pool || !valid || !amount || review !== pool.pool) return;
     setWorking(true);
+    setReceipt("");
     setStatus("Check the transaction in your Devnet wallet.");
     try {
-      const sig = await signSmart(claim ? {action:"claim",asset} : { action, asset, amount: decimalUsdc(amount!), pool: review }, "/api/bunny-vault");
+      const sig = await signSmart({ action, asset,expectedOwner:address, amount: decimalUsdc(amount), pool: review }, "/api/bunny-vault");
       setSignature(sig);
       setStatus("Waiting for Devnet confirmation…");
       setInput("");
@@ -118,40 +125,19 @@ function PoolView({asset,select}:{asset:string;select?:(a:string)=>void}) {
     }
   }
 
-  return <main id="main" className="lending-vault">
-    <header><h1>Vault</h1><span className="network-pill devnet">Devnet · Test {asset}</span></header>
-    {select && <div className="vault-token-bar">
-      <div className="vault-portions" role="group" aria-label="Devnet pool">
-        {["tUSD","USDC"].map(a=><button key={a} disabled={busy} aria-pressed={asset===a} onClick={()=>select(a)}>{a}</button>)}
-      </div>
-      {asset==="tUSD" && <>
-        <span className="muted">Test tokens only · Network fees in Devnet SOL</span>
-        <button className="button outline" disabled={busy||!!review||!pool} onClick={()=>address?confirm(true):openWallet()}>
-          {address?"Get 1,000 tUSD":"Connect to get tUSD"}</button>
-      </>}
-    </div>}
-    <div className="vault-layout">
-      <section className="vault-card vault-pool">
-        <div className="vault-card-heading">
-          <div className="vault-asset"><CircleDollarSign size={44} aria-hidden="true" />
-            <div><h2>BunnyWallet {asset}</h2><span>Prediction market lending</span></div>
-          </div>
-          <button type="button" className="icon-button" aria-label="Refresh pool" onClick={() => refresh(n => n + 1)}><RefreshCw size={17} /></button>
-        </div>
-        <VaultAprChart history={pool?.history} />
-        <dl className="vault-facts">
-          <div><dt>Pool assets</dt><dd>{pool ? displayUsdc(pool.assets) : "—"} {asset}</dd></div>
-          <div><dt>Outstanding loans</dt><dd>{pool ? displayUsdc(pool.loans) : "—"} {asset}</dd></div>
-          <div><dt>Liquid {asset}</dt><dd>{pool ? displayUsdc(pool.liquid) : "—"}</dd></div>
-        </dl>
-      </section>
-      <section className="vault-card vault-deposit">
-        <div className="vault-portions">
+  const fundingPanel=<section className="vault-card vault-deposit">
+        {!transfer && <div className="vault-portions">
           {(["deposit","withdraw"] as const).map(mode => <button key={mode} disabled={busy} aria-pressed={mode === action}
             onClick={() => { setReview(undefined); setInput(""); setAction(mode); setStatus(""); }}>
             {mode === "deposit" ? "Deposit" : "Withdraw"}</button>)}
-        </div>
-        <div className="vault-available">Your balance in Vault <strong>{pool && address ? displayUsdc(pool.claim) : "—"} {asset}</strong></div>
+        </div>}
+        <div className="vault-available">Vault balance <strong>{pool && address ? displayUsdc(pool.claim) : "—"} {asset}</strong></div>
+        {!transfer && asset==="tUSD" && address && pool && <dl className="vault-facts">
+          <div><dt>Supplied</dt><dd>{pool.supplied} tUSD</dd></div>
+          <div><dt>Shares</dt><dd>{pool.shares}</dd></div>
+          <div><dt>Withdrawable</dt><dd>{pool.withdrawable} tUSD</dd></div>
+          {Number(pool.idle)>0 && <div><dt>Idle in PDA · excluded from margin</dt><dd>{pool.idle} tUSD</dd></div>}
+        </dl>}
         <div className="vault-available"><label htmlFor="pool-amount">{label} amount</label>
           <span>{address && pool ? displayUsdc(decimalUsdc(limit)) : "—"} {asset} available</span>
         </div>
@@ -165,28 +151,60 @@ function PoolView({asset,select}:{asset:string;select?:(a:string)=>void}) {
             onClick={() => setInput(decimalUsdc(limit * BigInt(n) / 100n))}>{n === 100 ? "Max" : n + "%"}</button>)}
         </div>}
         {error && <p role="alert" className="error">{error}</p>}
-        {input && address && !valid && <p role="alert">Enter a positive amount within the available balance, up to six decimals.</p>}
+        {input && address && !valid && <p role="alert">Check balance and amount (6 decimals max).</p>}
+        {asset==="tUSD" && <p className="muted">{action==="deposit" ?
+          "Deposits join the shared lending pool. Borrowing fees accrue automatically. Returns vary and withdrawals depend on liquidity." :
+          "Withdrawals return tUSD to your connected wallet. Only liquid funds are available."}</p>}
         {review ? <>
-          <p className="muted">{label} {input} test {asset} · Pool {review.slice(0,6)}…{review.slice(-4)} · Devnet</p>
+          <p className="muted">{label} {input} {asset} · Pool {review.slice(0,6)}…{review.slice(-4)} · Devnet</p>
           <div className="vault-confirm">
             <button className="button outline" disabled={busy} onClick={() => setReview(undefined)}>Edit</button>
             <button className="button dark" disabled={!valid || busy || review !== pool?.pool} onClick={()=>confirm()}>Confirm in wallet</button>
           </div>
         </> : <button className="button dark" disabled={busy || !pool || (!!address && !valid)}
           onClick={() => address ? setReview(pool?.pool) : openWallet()}>{address ? "Review " + action : "Connect wallet"}</button>}
+        {(receipt||signature) && <a className="pool-explorer" target="_blank" rel="noreferrer"
+          href={"https://explorer.solana.com/tx/"+(signature||receipt)+"?cluster=devnet"}>View transaction ↗</a>}
         {status && <p role="status">{status}</p>}
-        <p className="muted">Lenders share the 1% upfront fee on 2× and 3× trades. Positions can be liquidated at or below 115% of debt. Withdrawals depend on pool liquidity.</p>
+        {!transfer && asset==="tUSD" && pool && <a className="pool-explorer" href={"https://explorer.solana.com/address/"+pool.pool+"?cluster=devnet"} target="_blank" rel="noreferrer">Shared pool · {pool.pool.slice(0,6)}…{pool.pool.slice(-4)} ↗</a>}
+      </section>;
+  if(transfer)return fundingPanel;
+
+  return <main id="main" className="lending-vault">
+    <header><h1>Vault</h1><NetworkPicker vault disabled={busy}/></header>
+    {select && <div className="vault-token-bar">
+      <div className="vault-portions" role="group" aria-label="Devnet pool">
+        {["tUSD","USDC"].map(a=><button key={a} disabled={busy} aria-pressed={asset===a} onClick={()=>select(a)}>{a}</button>)}
+      </div>
+    </div>}
+    <div className="vault-layout">
+      <section className="vault-card vault-pool">
+        <div className="vault-card-heading">
+          <div className="vault-asset"><CircleDollarSign size={44} aria-hidden="true" />
+            <div><h2>{asset} pool</h2></div>
+          </div>
+          <button type="button" className="icon-button" aria-label="Refresh pool" onClick={() => refresh(n => n + 1)}><RefreshCw size={17} /></button>
+        </div>
+        {asset==="tUSD" && <div className="pool-kpis">
+          <div>Pool utilization<strong>{pool?(pool.utilization*100).toFixed(2)+"%":"—"}</strong></div>
+          <div>tUSD per share<strong>{pool?pool.shareValue.toFixed(8):"—"}</strong></div>
+        </div>}
+        <VaultAprChart history={pool?.history} />
+        <dl className="vault-facts">
+          <div><dt>Pool assets</dt><dd>{pool ? displayUsdc(pool.assets) : "—"} {asset}</dd></div>
+          <div><dt>Loans</dt><dd>{pool ? displayUsdc(pool.loans) : "—"} {asset}</dd></div>
+          <div><dt>Liquid {asset}</dt><dd>{pool ? displayUsdc(pool.liquid) : "—"}</dd></div>
+        </dl>
       </section>
+      {fundingPanel}
     </div>
-    {process.env.NEXT_PUBLIC_HOSTED_PREVIEW!=="1" && asset==="USDC" && <section className="vault-card">
-      <h2>Kalshi Demo reservations</h2>
-      <p className="muted">Deposit USDC before trading. Each order reserves 0.01 USDC from your own available balance. Return unfilled reservations here. Filled and uncertain orders unlock when the market is finalized. P&amp;L stays on Kalshi Demo.</p>
+    {process.env.NEXT_PUBLIC_HOSTED_PREVIEW!=="1" && asset==="USDC" && (holds.length>0 || holdError) && <section className="vault-card">
+      <h2>Previous reservations</h2>
       {holdError ? <p role="alert">Reservations unavailable.</p> : holds.map(h=><div className="vault-token-bar" key={h.id}>
         <strong>{h.side} · {h.ticker}</strong><span>{h.amount} USDC · {h.state}</span>
         <button className="button outline" disabled={busy || !!review} onClick={()=>release(h.id)}>
           {h.state==="prepared"?"Cancel & return":h.state==="refund"?"Return to Vault":"Check & return"}</button>
       </div>)}
     </section>}
-    <VaultHealth asset={asset} address={address ?? ""} ready={!!pool}/>
   </main>;
 }

@@ -1,3 +1,4 @@
+import { lendingHistory } from "./lending-history.ts";
 import { Connection, PublicKey, VersionedTransaction } from "@solana/web3.js";
 import { decimalUsdc, KAMINO_VAULT, lenders, USDC_MINT, type Lender, type LendingAction, type LiveLending } from "./lending.ts";
 
@@ -76,6 +77,11 @@ function baseRate(value: string, units: number) {
   if (!Number.isFinite(rate)) throw new Error("Unexpected lending API rate");
   return { baseRate: rate, observedAt: Date.now() };
 }
+
+export const kaminoHistory = cacheMarketData(async () => {
+  const rows = await json<unknown>(`${KAMINO_API}/kvaults/vaults/${KAMINO_VAULT}/metrics/history?env=mainnet-beta`);
+  return lendingHistory(rows);
+});
 
 const kaminoMetrics = cacheMarketData(async () => {
   const metrics = await json<KaminoMetrics>(`${KAMINO_API}/kvaults/vaults/${KAMINO_VAULT}/metrics`);

@@ -16,14 +16,14 @@ function calendarDay(timestamp: number) {
   return Date.UTC(number("year"), number("month") - 1, number("day"));
 }
 
-export function pnlHistory(ledger: Ledger, range: PnlRange, now: number) {
+export function pnlHistory(ledger: Ledger, range: PnlRange, now: number, chain:readonly {pnl:number;settledAt?:number}[]=[]) {
   const today = calendarDay(now);
   const dated = new Map<number, { pnl: number; settlements: number }>();
   let undated = 0;
 
-  function add(pnl: number | undefined, time: number | undefined) {
+  function add(pnl: number | undefined, time: number | undefined, micro=false) {
     if (time === undefined || !Number.isFinite(time) || Math.abs(time) > 8.64e15 ||
-      typeof pnl !== "number" || !Number.isSafeInteger(pnl)) {
+      typeof pnl !== "number" || !(micro?Number.isFinite(pnl):Number.isSafeInteger(pnl))) {
       undated++;
       return;
     }
@@ -44,6 +44,8 @@ export function pnlHistory(ledger: Ledger, range: PnlRange, now: number) {
   for (const order of ledger.marketPositions ?? []) {
     if (order.result) add(marketPnl(order, order.result), order.settledAt);
   }
+
+  for(const row of chain)add(row.pnl,row.settledAt,true);
 
   let cumulative = 0;
   const days = Array.from({ length: range }, (_, index): DailyPnl => {

@@ -1,4 +1,6 @@
 "use client";
+import { decimalUsdc } from "../lib/lending";
+import { risk } from "../lib/poly-fill";
 
 import { useState } from "react";
 import {
@@ -6,7 +8,8 @@ import {
   Diamond, Fuel, Gem, Landmark, Layers3, Microchip, type LucideIcon,
 } from "lucide-react";
 import type { ClosedPosition, PortfolioPosition } from "../lib/portfolio";
-import { usd } from "../lib/strategies";
+const money = new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",minimumFractionDigits:2,maximumFractionDigits:6});
+const usd=(cents:number)=>money.format(cents/100);
 import { Modal } from "./dialogs";
 
 export const percent = new Intl.NumberFormat("en-US", {
@@ -43,40 +46,68 @@ function TradeSide({ position: { order } }: { position: PortfolioPosition }) {
   return <span className="trade-side" data-side={order?.side}>{order?.side ?? "Model"}</span>;
 }
 
-export function TradeDetail({ position, demo, close }: { position: PortfolioPosition; demo: boolean; close: () => void }) {
+export function TradeDetail({ position, close,act }: { act:(mode:"exit"|"add")=>void; position: PortfolioPosition; close: () => void }) {
   const { order, capital, pnl, closed, strategy } = position;
+  const loan=order?order.costCents-capital+(order.fee??0):0;
+  const chain=position.chain;
+  const health=chain ? chain.health : order?.ticker.startsWith("PM-") && !closed ? risk(order.quantity,loan,position.bid):null;
   return <Modal title={position.title} close={close}>
     <div className="trade-detail">
       <div className="trade-context"><MarketIcon position={position} />
-        <span>{demo ? "Demo" : "Paper"} · {closed ? "Closed" : "Open"}<small>{position.detail}</small></span>
+        <span>SolDevnet · {closed ? "Closed" : "Open"}<small>{chain && !closed ? chain.source : position.detail}</small></span>
         <TradeSide position={position} />
       </div>
       <div className="trade-highlight">
         <span>{closed ? "Realized" : "Unrealized"} P&amp;L</span>
         {pnl === null ? "No quote" : <TradeReturn position={position} />}
       </div>
+      {!closed && order && (!chain || order.ticker.startsWith("PM-")) && Date.parse(order.closeAt)>Date.now() &&
+        <div className="position-actions">
+          <button type="button" className="button outline" aria-haspopup="dialog" onClick={()=>act("add")}>+ Add</button>
+          <button type="button" className="button outline exit-position" aria-haspopup="dialog" onClick={()=>act("exit")}>Close</button>
+        </div>}
       <dl>
         {order && <>
           <div><dt>Contracts</dt><dd>{order.quantity} × {order.side}</dd></div>
-          <div><dt>Avg. entry</dt><dd>{cents(order.costCents / order.quantity)}</dd></div>
-          <div><dt>{closed ? "Settlement price" : "Current bid"}</dt>
-            <dd>{closed ? order.result === order.side ? "$1.00" : "$0.00" : position.bid == null ? "No quote" : cents(position.bid * 100)}</dd></div>
-          {order.costCents > capital && <>
+          <div><dt>Avg. entry</dt><dd>{cents(order.executionPrice!=null?order.executionPrice*100:order.costCents / order.quantity)}</dd></div>
+          <div><dt>{closed ? "Settlement price" : chain ? "Mark" : "Current bid"}</dt>
+            <dd>{closed ? position.outcome==="Refund" ? "—" : order.exit!=null ? cents(order.exit*100) : order.result === order.side ? "$1.00" : "$0.00" : position.bid == null ? "No quote" : cents(position.bid * 100)}</dd></div>
+          {chain && <>
+            <div><dt>Margin</dt><dd>{decimalUsdc(BigInt(chain.margin))} tUSD</dd></div>
+            <div><dt>Debt</dt><dd>{decimalUsdc(BigInt(chain.debt))} tUSD</dd></div>
+            <div><dt>Interest</dt><dd>{decimalUsdc(BigInt(chain.fee))} tUSD</dd></div>
+            {!closed && !health && chain.source!=="Oracle" && <>
+              <div><dt>Oracle</dt><dd>{chain.source}</dd></div>
+              {chain.trigger!=null && <div><dt>Liquidation · {order.side}</dt><dd>≤ {cents(chain.trigger/100)}</dd></div>}
+            </>}
+          </>}
+          {health && <>
+            <div><dt>Health factor</dt><dd>{health.hf.toFixed(3)}</dd></div>
+            <div><dt>Liquidation · {order.side}</dt><dd>{cents(health.trigger/100)}</dd></div>
+          </>}
+          {order.tradingFee!=null && <>
+            <div><dt>pm-trader · levels filled</dt><dd>{order.levelsFilled}</dd></div>
+            <div><dt>Slippage</dt><dd>{order.slippageBps?.toFixed(2)} bps</dd></div>
+            <div><dt>Taker fee</dt><dd>{usd(order.tradingFee)}</dd></div>
+          </>}
+          {!chain && !!order.fee && order.fee>(order.tradingFee??0) && <div><dt>Upfront interest</dt><dd>{usd(order.fee-(order.tradingFee??0))}</dd></div>}
+          {!chain && loan>0 && <>
             <div><dt>Position cost</dt><dd>{usd(order.costCents)}</dd></div>
-            <div><dt>Loan · {order.leverage}×</dt><dd>{usd(order.costCents - capital)}</dd></div>
+            <div><dt>Loan · {order.leverage}×</dt><dd>{usd(loan)}</dd></div>
           </>}
         </>}
-        <div><dt>{order ? "Initial margin" : "Capital"}</dt><dd>{usd(capital)}</dd></div>
+        <div><dt>{order ? "Initial outlay" : "Capital"}</dt><dd>{usd(capital)}</dd></div>
         <div><dt>{closed ? "Net payout" : "Estimated value"}</dt><dd>{pnl === null ? "—" : usd(capital + pnl)}</dd></div>
         {closed ? <>
           <div><dt>Outcome</dt><dd>{position.outcome}</dd></div>
           <div><dt>Settled</dt><dd>{position.settledAt == null ? "Date unavailable" : date.format(position.settledAt)}</dd></div>
         </> : order && <>
           <div><dt>Market close</dt><dd>{date.format(new Date(order.closeAt))}</dd></div>
-          <div><dt>Profit if {order.side} wins</dt><dd><Pnl cents={order.quantity * 100 - order.costCents} /></dd></div>
+          <div><dt>Profit if {order.side} wins</dt><dd><Pnl cents={order.quantity * 100 - order.costCents - (order.fee??0)} /></dd></div>
           <div><dt>Loss if {order.side} loses</dt><dd><Pnl cents={-capital} /></dd></div>
         </>}
       </dl>
+      {chain && <a className="button outline" target="_blank" rel="noreferrer" href={"https://explorer.solana.com/address/"+chain.id+"?cluster=devnet"}>Explorer ↗</a>}
       {strategy && <div className="trade-legs">
         <p>{strategy.summary}</p>
         {strategy.legs.map(leg => <p key={leg.question}>{leg.side} · {leg.question} ({leg.weight}%)</p>)}
@@ -99,9 +130,13 @@ export function OpenPositions({ rows, select, loading }: ListProps & { rows: Por
         <MarketIcon position={row} />
         <span className="trade-name">{row.title}
           <small><TradeSide position={row} /> {row.order
-            ? <>{row.order.quantity} × {cents(row.order.costCents / row.order.quantity)}
+            ? <>{row.chain ? row.order.leverage+"× · " : row.order.ticker.startsWith("PM-") && "Polymarket · "}{row.order.quantity} × {cents(row.order.costCents / row.order.quantity)}
               {row.bid != null && <> → {cents(row.bid * 100)}</>}</>
             : row.detail}</small>
+          {row.chain && (row.chain.health || row.chain.source!=="Oracle") && <small className="position-risk" data-risk={row.chain.health?.liquidatable}>
+            {row.chain.health ? <>Health {row.chain.health.hf.toFixed(3)} · Liq. ≤ {cents(row.chain.health.trigger/100)}</> :
+              <>{row.chain.source==="Indicative" ? "Indicative" : row.chain.source}{row.chain.trigger!=null && " · Liq. ≤ "+cents(row.chain.trigger/100)}</>}
+          </small>}
         </span>
         {row.pnl === null ? <small>{loading ? "…" : "No quote"}</small> : <TradeReturn position={row} />}
         <ChevronRight aria-hidden="true" size={16} />

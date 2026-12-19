@@ -1,0 +1,5 @@
+{
+  "functions": {
+    "api/pm_fill.py": { "includeFiles": "vendor/pm_trader/**" }
+  }
+}

@@ -6,6 +6,15 @@
   gap: var(--gap);
   font-variant-numeric: tabular-nums;
 }
+.lending-vault > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+@media (max-width: 360px) {
+  .lending-vault > header h1 { font-size: 26px; }
+}
 .vault-asset, .vault-pool a, .vault-input, .vault-available,
 .vault-available span, .vault-input span, .vault-confirm, .vault-facts div {
   display: flex; align-items: center; gap: 10px;
@@ -87,26 +96,17 @@
 }
 .vault-deposit > .vault-portions:first-child { grid-template-columns: 1fr 1fr; }
 .vault-portions button[aria-pressed=true] { color: var(--accent); border-color: var(--accent); }
-.vault-health details, .vault-health article { border-top:1px solid var(--line); padding-top:16px; }
-.vault-health summary { cursor:pointer; font-weight:650; font-size:16px; }
-.vault-health details > *, .vault-health article small { display:block; margin-top:10px; }
-.vault-health details summary { display:list-item; margin:0; }
-.vault-health details .vault-portions { display:grid; grid-template-columns:repeat(4,1fr); }
-.vault-health label b { float:right; }
-.vault-health input[type=range] { display:block; width:100%; accent-color:var(--accent); height:32px; cursor:pointer; }
-.vault-health .health-metrics { display:grid; grid-template-columns:1fr 3fr; gap:20px; background:var(--paper); padding:18px; border-radius:12px; margin-top:12px; }
-.health-score { display:grid; align-content:center; gap:5px; }
-.health-score strong { font-size:32px; color:var(--accent); }
-.health-metrics[data-risk=true] .health-score { color:#ff9ba9; }
-.health-metrics[data-risk=true] strong { color:inherit; }
-.health-metrics dl { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px 20px; }
-.health-metrics dt, .vault-health small { color:var(--muted); font-size:13px; }
-.health-metrics dd { margin:3px 0 0; font-weight:600; }
-@media(max-width:680px){
-  .vault-health .health-metrics { grid-template-columns:1fr; padding:12px; }
-  .health-metrics dl { column-gap:10px; }
-}
 .vault-token-bar { display:flex; align-items:center; flex-wrap:wrap; gap:12px; font-size:13px; }
 .vault-token-bar .vault-portions { grid-template-columns:repeat(2,82px); }
 .vault-token-bar .button { margin-left:auto; }
 @media(max-width:600px){ .vault-token-bar .button {width:100%;} }
+
+.pool-links,.pool-kpis {display:flex;align-items:center;flex-wrap:wrap;gap:14px;font-size:14px}
+.pool-links strong {margin-right:auto}
+.pool-links a,.pool-explorer {color:var(--accent);font-weight:600}
+.pool-links a:last-child {color:var(--muted)}
+.pool-kpis {padding:16px 0;border-block:1px solid var(--line);color:var(--muted);font-size:13px}
+.pool-kpis div {flex:1;min-width:120px}
+.pool-kpis strong {display:block;font-size:clamp(18px,2vw,24px);margin-top:6px;color:var(--ink)}
+.pool-kpis div:first-child strong {color:var(--accent)}
+.pool-explorer {font-size:14px}

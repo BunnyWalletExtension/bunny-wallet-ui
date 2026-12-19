@@ -1,7 +1,5 @@
-import { Website } from "../../../../components/website";
-
-export const metadata = { title: "Portfolio tools | BunnyWallet" };
+import { redirect } from "next/navigation";
 
 export default function PortfolioTools() {
-  return <Website />;
+  redirect("/app");
 }

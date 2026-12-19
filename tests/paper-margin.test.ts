@@ -26,14 +26,14 @@ test("settles both sides together and preserves legacy cash orders", () => {
 });
 
 test("rejects excessive leverage, closed markets and insufficient margin", () => {
-  assert.throws(() => marginQuote(100, 4));
+  assert.throws(() => marginQuote(100, 6));
   assert.throws(() => openPaperMarket(initial, order, Date.parse(order.closeAt)));
   assert.throws(() => openPaperMarket(initial, { ...order, leverage: 2 }, 0));
 });
 
 test("USD sizing buys the largest affordable whole order within the contract cap", () => {
   for (const price of [0.003, 0.03, 0.4321, 0.98]) {
-    for (const leverage of [1, 2, 3]) {
+    for (const leverage of [1, 2, 3, 4, 5]) {
       const { contractsFor, costFor, minimum, maxMargin } = paperSizing(price, leverage);
       assert.equal(contractsFor(minimum - 1), 0);
       assert.equal(contractsFor(maxMargin), 10000);

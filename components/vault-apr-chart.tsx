@@ -96,6 +96,6 @@ export function VaultAprChart({ history }: { history?: AprPoint[] }) {
     </div>
     {points.length > 1 ? <AprPlot key={range} points={points} start={start} end={today} /> :
       <p role="status" className="apr-empty">{"Waiting for pool fee history"}</p>}
-    <p className="apr-note">Annualized average of daily loan fees relative to pool assets. Includes today so far.</p>
+    <p className="apr-note">Annualized loan fees · Includes today</p>
   </div>;
 }

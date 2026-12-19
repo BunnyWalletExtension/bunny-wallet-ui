@@ -1,0 +1,7 @@
+[Service]
+LoadCredential=oracle.json:/etc/bunny-oracle/oracle.json
+Environment=POLY_DEVNET_ORACLE_FILE=%d/oracle.json
+Environment=POLY_STATUS_DIR=/var/lib/bunny-oracle
+ExecStart=
+ExecStart=/usr/bin/node scripts/poly-oracle.mjs --pool --watch --send
+Restart=no

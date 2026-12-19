@@ -1,5 +1,5 @@
-import { emptyLedger, type PaperMarketPosition, type Side } from "./strategies.ts";
-import type { Bid } from "./portfolio.ts";
+import { emptyLedger, type PaperMarketPosition, type Side } from "../lib/strategies.ts";
+import type { Bid } from "../lib/portfolio.ts";
 
 // Daily realized P&L in half dollars. Zero denotes a day without settlements.
 const results = [

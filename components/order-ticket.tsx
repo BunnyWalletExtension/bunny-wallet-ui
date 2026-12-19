@@ -1,30 +1,30 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
-import { DemoAccount, useDemo } from "./kalshi-demo";
 import { useLending } from "./live-lending";
-import { TEST_DEPOSIT, fillState, type DemoFill } from "../lib/demo-deposit";
-import { demoRequest } from "../lib/kalshi-client";
 import { ArrowLeft } from "lucide-react";
-import { readPaperLedger, savePaperLedger, subscribePaperLedger } from "../lib/paper-ledger";
-import { usd } from "../lib/strategies";
-import { MAX_CONTRACTS, paperSizing, marginQuote, openPaperMarket } from "../lib/paper-margin";
+import { depthSizing,midpoint,risk,sweep,type Books } from "../lib/poly-fill";
+import { fresh } from "../lib/poly-risk";
+import type { BunnyPool } from "../lib/bunny-pool";
+import { reserveUnits } from "../lib/lending";
+import { MAX_CONTRACTS, MAX_LEVERAGE, MIN_LEVERAGE, marginQuote, validLeverage } from "../lib/paper-margin";
 import type { RelatedMarket } from "../lib/related-markets";
 
 type Side = "YES" | "NO";
 type Prices = {yes:number|null; no:number|null};
-type Detail = Prices & {closeAt:string; start:number; end:number; bars: (Prices & {time:number})[]|null};
+type Detail = Prices & {books?:Books; feeRate?:number|null; yesBid?:number|null; observed?:number; conditionId?:string; closeAt:string; start:number; end:number; bars: (Prices & {time:number})[]|null};
 const cents = (n?: number|null) => n == null ? "—" : Number((n*100).toFixed(2))+"¢";
 
 async function detail(ticker:string, range?:number):Promise<Detail> {
   const response = await fetch("/api/market-detail?ticker="+encodeURIComponent(ticker)+(range ? "&range="+range : ""),{cache:"no-store"});
   const data = await response.json();
-  if (!response.ok) throw Error(data.error);
+  if (!response.ok || data.result) throw Error(data.error ?? "Market resolved.");
   return data;
 }
 
-function Chart({data,side}:{data:Detail; side:Side}) {
+function Chart({data,side,poly}:{data:Detail; side:Side; poly:boolean}) {
+  const label=poly?"price":"ask";
   const key = side === "YES" ? "yes" : "no";
   const [hover,setHover] = useState<number>();
   const points = [...(data.bars ?? []),{...data,time:data.end}].flatMap(b => {
@@ -39,8 +39,8 @@ function Chart({data,side}:{data:Detail; side:Side}) {
   const line=points.map(p=>p.x+","+y(p.v)).join(" ");
   const date=(time:number)=>new Date(time*1000).toLocaleString(undefined,{month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"});
   return <div className="ask-chart" data-side={side}>
-    <div><b>{side} ask · {cents(focus.v)}</b><small>{date(focus.time)}</small></div>
-    <svg role="img" aria-label={side+" ask history, low "+cents(low)+", high "+cents(high)} viewBox="0 0 400 140"
+    <div><b>{side} {label} · {cents(focus.v)}</b><small>{date(focus.time)}</small></div>
+    <svg role="img" aria-label={side+" "+label+" history, low "+cents(low)+", high "+cents(high)} viewBox="0 0 400 140"
       onPointerLeave={()=>setHover(undefined)} onPointerMove={e=>{
         const box=e.currentTarget.getBoundingClientRect();
         setHover(400*(e.clientX-box.left)/box.width);
@@ -57,14 +57,15 @@ function Chart({data,side}:{data:Detail; side:Side}) {
   </div>;
 }
 
-export function OrderTicket({market,side:initial,back,close}:{market:RelatedMarket;side:Side;back:()=>void;close:()=>void}) {
-  const {auth,balance,refresh} = useDemo();
+export function OrderTicket({market,side:initial,back,close,fromPortfolio,initialLeverage}:{fromPortfolio?:boolean;initialLeverage?:number;market:RelatedMarket;side:Side;back:()=>void;close:()=>void}) {
   const {address,openWallet,signSmart}=useLending();
-  const [funding,setFunding]=useState<{owner:string;pool:string;available:string}>();
+  const [funding,setFunding]=useState<BunnyPool>();
   const [vaultError,setVaultError]=useState(false);
   const [receipt,setReceipt]=useState("");
-  const hosted=process.env.NEXT_PUBLIC_HOSTED_PREVIEW==="1";
-  const [remote,setRemote]=useState(!hosted);
+  const poly=market.ticker.startsWith("PM-");
+  const usePool=poly && process.env.NEXT_PUBLIC_POOL_TRADING==="1" && process.env.NEXT_PUBLIC_TEST_POOL==="1";
+  const scale=1e6;
+  const money=(amount:number)=>(amount/scale).toFixed(6)+" tUSD";
   const [side,setSide]=useState(initial);
   const [range,setRange]=useState(7);
   const [revision,reload]=useState(0);
@@ -72,17 +73,18 @@ export function OrderTicket({market,side:initial,back,close}:{market:RelatedMark
   const [data,setData]=useState<Detail>();
   const [amount,setAmount]=useState("");
   const [inUsd,setInUsd]=useState(true);
-  const [leverage,setLeverage]=useState(1);
-  const [localCash,setCash]=useState<number>();
+  const leverageId=useId();
+  const [leverage,setLeverage]=useState(validLeverage(initialLeverage) ? initialLeverage : MIN_LEVERAGE);
+  function selectLeverageAt(input: HTMLInputElement, clientX: number) {
+    const {left,width}=input.getBoundingClientRect();
+    const thumbRadius=10;
+    const progress=Math.min(1,Math.max(0,(clientX-left-thumbRadius)/Math.max(1,width-2*thumbRadius)));
+    setLeverage(MIN_LEVERAGE+Math.round(progress*(MAX_LEVERAGE-MIN_LEVERAGE)));
+  }
   const [message,setMessage]=useState("");
   const [pending,setPending]=useState(false);
   const [done,setDone]=useState(false);
   const lock=useRef(false);
-  useEffect(()=>{
-    function sync(){try{setCash(readPaperLedger().cash)}catch{setMessage("Paper balance unavailable.")}}
-    sync();
-    return subscribePaperLedger(sync);
-  },[]);
   useEffect(()=>{
     let ignore=false;
     setData(undefined);
@@ -91,43 +93,59 @@ export function OrderTicket({market,side:initial,back,close}:{market:RelatedMark
     return ()=>{ignore=true};
   },[market.ticker,range,revision]);
   useEffect(()=>{
-    if(!remote || !address || pending)return;
+    if(!usePool || !address || pending)return;
     let stale=false;
     async function load(){
       try{
-        const response=await fetch("/api/bunny-vault?asset=USDC&wallet="+address,{cache:"no-store"});
+        const response=await fetch("/api/bunny-vault?asset=tUSD&wallet="+address,{cache:"no-store"});
         const result=await response.json();
         if(!response.ok || result.owner!==address)throw Error();
-        if(!stale){setFunding({owner:address,pool:result.pool,available:result.withdrawable});setVaultError(false)}
+        if(!stale){setFunding(result);setVaultError(false)}
       }catch{if(!stale){setVaultError(true);setFunding(undefined)}}
     }
     void load();
     const timer=setInterval(load,15000);
     return ()=>{stale=true;clearInterval(timer)};
-  },[remote,address,pending]);
+  },[usePool,address,pending]);
   const vault=address && funding?.owner===address?funding:undefined;
-  const funded=vault && Number(vault.available)>=Number(TEST_DEPOSIT);
-  const cash=remote?balance:localCash;
+  const liquid=vault?Number(reserveUnits(vault.liquid)??0n):Infinity;
+  const cash=vault?Number(reserveUnits(vault.supplied)??0n):undefined;
   const ask=data?.[side==="YES"?"yes":"no"];
-  const sizing=ask ? paperSizing(ask,leverage) : null;
-  const valid=inUsd ? /^(?:\d+([.,]\d{0,2})?|[.,]\d{1,2})$/.test(amount) : /^\d+$/.test(amount);
-  const value=valid ? Math.round(Number(amount.replace(",","."))*(inUsd?100:1)) : 0;
+  const book=data?.books?.[side];
+  const sizing=book && ask ? depthSizing(book.asks,leverage,true,data?.feeRate??0,liquid):null;
+  const valid=inUsd ? /^(?:\d+([.,]\d{0,6})?|[.,]\d{1,6})$/.test(amount) : /^\d+$/.test(amount);
+  const value=valid ? Math.round(Number(amount.replace(",","."))*(inUsd?scale:1)) : 0;
   const max=sizing && cash!==undefined ? (inUsd ? Math.min(cash,sizing.maxMargin) : sizing.contractsFor(cash)) : 0;
   const n=inUsd ? sizing?.contractsFor(value)??0 : value;
   const cost=sizing && n>0 && n<=MAX_CONTRACTS ? sizing.costFor(n) : 0;
   const quote=cost ? marginQuote(cost,leverage) : null;
+  const fill=book?sweep(book.asks,n):null;
+  const exit=book?sweep(book.bids,n):null;
+  const health=quote && poly ? risk(n,quote.debt,midpoint(data?.yesBid,data?.yes,side),true):null;
+  const interest=poly && quote?Math.ceil(quote.debt/100):0;
+  const fee=interest;
+  const debit=(quote?.margin??0)+fee;
   const error=done || !amount || !sizing || cash===undefined ? "" :
-    !valid ? (inUsd?"Enter USD with up to two decimals.":"Enter a whole number of contracts.") :
-    !n ? (inUsd?"Minimum margin is "+usd(sizing.minimum)+".":"Enter at least 1 contract.") :
-    value>max ? (inUsd && value>sizing.maxMargin ? "Max "+usd(sizing.maxMargin)+" for 10,000 contracts." :
-      !inUsd && value>MAX_CONTRACTS ? "Maximum 10,000 contracts." : remote?"Insufficient Demo balance.":"Insufficient paper balance.") : "";
+    !vault?.session ? "Devnet oracle offline. No loan can be opened." :
+    !cash ? "Deposit tUSD into the shared pool before trading." :
+    (cost+interest>liquid || !sizing.maxMargin) ? "Not enough liquid tUSD or book depth." :
+    !valid ? (inUsd?"Enter tUSD with up to six decimals.":"Enter a whole number of contracts.") :
+    data && Date.parse(data.closeAt)<=Date.now() ? "This market has closed." :
+    !n ? "Minimum budget "+money(sizing.minimum)+". " :
+    quote && leverage>1 && quote.debt<100 ? "Minimum loan is 0.0001 tUSD." :
+    poly && !sizing.maxMargin ? "No whole contracts available." :
+    poly && n>0 && !fill ? "Not enough order book depth for the full order." :
+    poly && leverage>1 && quote && (!health||!exit) ? "No full exit quote for this leverage." :
+    health?.liquidatable ? "Health factor too low. Reduce leverage or size." :
+    value>max ? (inUsd && value>sizing.maxMargin ? "Max "+money(sizing.maxMargin)+" for available contracts." :
+      !inUsd && value>MAX_CONTRACTS ? "Maximum 10,000 contracts." : "Insufficient tUSD in Vault.") : "";
   const percent=max ? Math.min(100,Math.round(value/max*100)) : 0;
   function allocate(pct:number){
     const size=Math.floor(max*pct/100);
-    setAmount(pct===0?"":inUsd?(size/100).toFixed(2):String(size));
+    setAmount(pct===0?"":inUsd?(size/scale).toFixed(6):String(size));
   }
   return <div className="order-ticket">
-    <button disabled={pending} onClick={back}><ArrowLeft size={16}/> Back to markets</button>
+    <button disabled={pending} onClick={back}><ArrowLeft size={16}/> {fromPortfolio?"Portfolio":"Back to markets"}</button>
     <h3>{market.title}</h3>
     <small>{market.ticker} · Closes {new Date(data?.closeAt??market.closeAt).toLocaleString()}</small>
     <div className="ticket-grid">
@@ -143,87 +161,92 @@ export function OrderTicket({market,side:initial,back,close}:{market:RelatedMark
               }}>{d}D</button>)}
           </div>
         </div>
-        {data ? <Chart data={data} side={side}/> :
-          <p role="status">{priceFailed?"Prices unavailable. Select a period to retry.":"Checking Kalshi prices…"}</p>}
-        <p className="muted">Kalshi Demo · Test funds only. {remote ? "Fill or kill at the displayed limit. Fees may apply. No Vault borrowing." : "Local simulation with paper leverage. No orders sent."}</p>
+        {data ? <Chart poly={poly} data={data} side={side}/> :
+          <p role="status">{priceFailed?"Prices unavailable. Select a period to retry.":"Checking prices…"}</p>}
+        {poly && book && <section className="pm-depth">
+          <strong>{side} order book</strong>
+          <small>Top 4 levels · Shares</small>
+          {(["bids","asks"] as const).map(key=><div key={key}>
+            <b>{key==="bids"?"Bids":"Asks"}</b>
+            {book[key].slice(0,4).map(([p,q],i)=><div key={i}><span>{cents(p/1e6)}</span>
+              {(q/1e6).toLocaleString("en-US",{maximumFractionDigits:2})}</div>)}
+          </div>)}
+        </section>}
       </section>
       <div className="execution-panel">
-        <div className="ticket-options" role="group" aria-label="Execution mode">
-          {[true,false].map(mode=><button key={String(mode)} type="button" disabled={pending || (hosted && mode)} aria-pressed={remote===mode}
-            onClick={()=>{if(remote!==mode){setRemote(mode);setReceipt("");setLeverage(1);setMessage("");setAmount("");setDone(false)}}}>
-            {mode?"Kalshi Demo":"Local paper"}</button>)}
-        </div>
-        {hosted && <small>Kalshi Demo orders require the local Vault service. Paper trading is available here.</small>}
-        {remote && <div className="demo-deposit">
-          <div className="ticket-row">USDC Vault · Devnet <strong>{vault?vault.available+" USDC":"—"}</strong></div>
-          <small>Reserve {TEST_DEPOSIT} USDC per order until settlement. Kalshi Demo funds cover the trade. Your wallet pays Devnet SOL fees and refundable token account rent.</small>
-          {!address ? <button type="button" onClick={openWallet}>Connect wallet</button> :
-            !funded && !pending && !done && <Link onClick={close} href="/vault">{vaultError?"Check Vault":vault?"Deposit USDC into Vault ↗":"Checking Vault…"}</Link>}
-          {receipt && <Link onClick={close} href="/vault">Manage reservation ↗</Link>}
+        {!usePool && <p role="status">Trading unavailable for this market.</p>}
+        {usePool && <div className="demo-deposit">
+          {address && vault && <small>Liquidity · {vault.liquid} tUSD · {vault.session?.delegate?"Oracle online":vault.session?"Oracle · "+new Date(vault.session.expires).toLocaleTimeString():"Oracle offline"}</small>}
+          {!address?<button type="button" onClick={()=>{close();openWallet()}}>Connect wallet</button>:
+            <Link onClick={close} href={cash||vaultError?"/app":"/app?fund=deposit"}>{vaultError?"Check balance ↗":cash?"Portfolio ↗":"Deposit tUSD ↗"}</Link>}
         </div>}
-        {remote && !pending && funded && <DemoAccount />}
-        {(!remote || (auth && (funded || pending || done))) && <form onSubmit={async e=>{
+        {usePool && !!address && <form onSubmit={async e=>{
         e.preventDefault();
         if(lock.current||done||!quote||!data||error||cash===undefined)return;
         lock.current=true;setPending(true);setMessage("");
         try{
 
           const latest=await detail(market.ticker);
-          if(latest.yes!==data.yes||latest.no!==data.no||latest.closeAt!==data.closeAt){
-            setData({...data,yes:latest.yes,no:latest.no,closeAt:latest.closeAt,end:latest.end});
+          if(poly && !fresh(latest.observed))throw Error("Order book is over 30s old. Retry or choose another market.");
+          const current=latest.books?.[side];
+          const newFill=current?sweep(current.asks,n):null;
+          const newExit=current?sweep(current.bids,n):null;
+          if(poly && (latest.feeRate!==data.feeRate || !current || !newFill || newFill.micros!==fill?.micros || latest.conditionId!==data.conditionId || latest.yesBid!==data.yesBid ||
+            (leverage>1 && newExit?.micros!==exit?.micros)) ||
+            (!poly && (latest.yes!==data.yes||latest.no!==data.no))||latest.closeAt!==data.closeAt){
+            setData({...latest,bars:data.bars,start:data.start});
             setMessage("Quote changed. Review the updated figures and confirm again.");return;
           }
-          const id=crypto.randomUUID();
-          if(remote){
-            if(!auth || !ask || leverage!==1 || !funded) return;
-            const order={id,ticker:market.ticker,side,quantity:n,price:ask};
-            setMessage("Confirm the 0.01 USDC reservation from your Vault.");
-            const signature=await signSmart({action:"reserve",asset:"USDC",pool:vault.pool,key:auth.id,order,expectedOwner:address},"/api/bunny-vault");
-            setReceipt(signature);
-            setDone(true);
-            setMessage("Waiting for Devnet confirmation…");
-            try {
-              let confirmed=false;
-              for(let i=0;i<20;i++){
-                await new Promise(resolve=>setTimeout(resolve,1200));
-                const response=await fetch("/api/smart-wallet?signature="+signature);
-                const status=await response.json();
-                if(status.state==="failed")throw Error("Reservation failed. No order sent.");
-                if(status.state==="confirmed"){confirmed=true;break}
-              }
-              if(!confirmed)throw Error("No order sent. Check the reservation in Vault.");
-              setMessage("Vault confirmed. Sending to Kalshi Demo…");
-              const result=await demoRequest<DemoFill>(auth,"order",{order,signature});
-              const state=fillState(result,n);
-              setMessage(state==="filled" ? n+" filled · "+result.order_id :
-                state==="refund" ? "No fill. Return the reservation in Vault." : "Check Kalshi Demo and Vault before retrying.");
-            } catch(problem) {
-              setMessage((problem instanceof Error?problem.message:"Check Kalshi Demo for order status.")+" · Reference "+id);
-            } finally {refresh();}
-            return;
+          if(!poly || !vault || !newFill || !address)return;
+          const signature=await signSmart({action:"poly-open",asset:"tUSD",pool:vault.pool,expectedOwner:address,
+            ticker:market.ticker,side,quantity:n,leverage,micros:newFill.micros,conditionId:latest.conditionId,
+            closeAt:latest.closeAt},"/api/bunny-vault");
+          setReceipt(signature);setDone(true);setMessage("Waiting for Devnet confirmation…");
+          for(let i=0;i<18;i++){
+            await new Promise(resolve=>setTimeout(resolve,1500));
+            const r=await fetch("/api/smart-wallet?signature="+signature,{cache:"no-store"}).catch(()=>null);
+            if(!r?.ok)continue;
+            const {state}=await r.json();
+            if(state==="confirmed"){window.dispatchEvent(new Event("bunny:positions"));setMessage("Position opened from your tUSD Vault.");return}
+            if(state==="failed"){setDone(false);setMessage("Devnet transaction failed. Review a fresh quote.");return}
           }
-          await savePaperLedger(ledger=>openPaperMarket(ledger,{id,ticker:market.ticker,title:market.title,quantity:n,side,
-            costCents:cost,leverage,closeAt:latest.closeAt}));
-          setDone(true);setMessage("Paper order filled.");
+          setMessage("Confirmation pending. Check Explorer before retrying.");
         }catch(err){setMessage(err instanceof Error?err.message:"Unable to verify quote.")}
         finally{lock.current=false;setPending(false)}
       }}>
         <fieldset disabled={pending||done}>
           <div className="ticket-options">{(["YES","NO"] as const).map(s=><button type="button" key={s}
             data-side={s} aria-pressed={side===s} onClick={()=>{setSide(s);setMessage("")}}>{s} {cents(s==="YES"?data?.yes:data?.no)}</button>)}</div>
-          {!remote && <div className="ticket-row">Isolated leverage
-            <div className="ticket-options">{[1,2,3].map(l=><button type="button" key={l} aria-pressed={leverage===l} onClick={()=>setLeverage(l)}>{l}×</button>)}</div>
-          </div>}
-          <div className="ticket-row">{remote?"Demo balance":"Available paper balance"} <strong>{cash===undefined?"—":usd(cash)}</strong></div>
+          <div className="ticket-leverage">
+            <label htmlFor={leverageId}>Isolated leverage <strong aria-hidden="true">{leverage}×</strong></label>
+            <div className="ticket-leverage-control">
+              <div className="ticket-leverage-track" data-leverage={leverage} aria-hidden="true"/>
+              <input id={leverageId} type="range" min={MIN_LEVERAGE} max={MAX_LEVERAGE} step={1} value={leverage}
+                aria-valuetext={leverage+"×"} onChange={event=>setLeverage(event.currentTarget.valueAsNumber)}
+                onPointerDown={event=>{
+                  if(!event.isPrimary || event.button!==0)return;
+                  event.preventDefault();
+                  event.currentTarget.focus({preventScroll:true});
+                  event.currentTarget.setPointerCapture(event.pointerId);
+                  selectLeverageAt(event.currentTarget,event.clientX);
+                }}
+                onPointerMove={event=>{
+                  if(event.currentTarget.hasPointerCapture(event.pointerId))
+                    selectLeverageAt(event.currentTarget,event.clientX);
+                }}/>
+            </div>
+            <div className="ticket-leverage-marks" aria-hidden="true">{[1,2,3,4,5].map(value=><span key={value}>{value}×</span>)}</div>
+          </div>
+          <div className="ticket-row">Supplied tUSD <strong>{cash===undefined?"—":money(cash)}</strong></div>
           <div>
-            <label htmlFor="paper-size">{inUsd?(remote?"Budget before fees":"Initial margin"):"Order size"}</label>
+            <label htmlFor="order-size">{inUsd?(poly?"Budget incl. fees":"Initial margin"):"Order size"}</label>
             <div className="ticket-amount">
-              <input id="paper-size" type="text" required inputMode={inUsd?"decimal":"numeric"} placeholder={inUsd?"0.00":"0"}
-                value={amount} aria-invalid={!!error} aria-describedby="paper-preview" onChange={e=>setAmount(e.target.value)}/>
+              <input id="order-size" type="text" required inputMode={inUsd?"decimal":"numeric"} placeholder={inUsd?"0.00":"0"}
+                value={amount} aria-invalid={!!error} aria-describedby="order-preview" onChange={e=>setAmount(e.target.value)}/>
               <select aria-label="Order unit" value={inUsd?"USD":"Contracts"} onChange={e=>{
                 setInUsd(e.target.value==="USD");
-                setAmount(quote&&!error ? (inUsd?String(n):(quote.margin/100).toFixed(2)) : "");
-              }}><option>USD</option><option>Contracts</option></select>
+                setAmount(quote&&!error ? (inUsd?String(n):(debit/scale).toFixed(6)) : "");
+              }}><option value="USD">tUSD</option><option>Contracts</option></select>
             </div>
           </div>
           {!done && <div className="ticket-allocation">
@@ -236,21 +259,24 @@ export function OrderTicket({market,side:initial,back,close}:{market:RelatedMark
             <div>{[0,25,50,75,100].map(pct=><button key={pct} type="button" disabled={!max}
               onClick={()=>allocate(pct)}>{pct}%</button>)}</div>
           </div>}
-          <div className="ticket-row" id="paper-preview" aria-live="polite">
+          <div className="ticket-row" id="order-preview" aria-live="polite">
             {error ? <span role="alert">{error}</span> : <>
-              <strong>{quote?n.toLocaleString("en-US"):"—"} {n===1?"contract":"contracts"} × {cents(ask)}</strong>
+              <strong>{quote?n.toLocaleString("en-US"):"—"} {n===1?"contract":"contracts"} × {cents(fill?.avg??ask)}{poly?" avg":""}</strong>
               {!done&&<span>Max {sizing&&cash!==undefined?sizing.contractsFor(cash).toLocaleString("en-US"):"—"}</span>}
             </>}
           </div>
-          {remote ? <div className="ticket-row">Limit cost before fees <strong>{quote && !error ? usd(cost) : "—"}</strong></div> :
-          <dl>{[["Margin required",quote?.margin],["Position cost",quote?cost:null],["Simulated loan",quote?.debt],
-            ["Max loss",quote?.margin],["Payout after repayment",quote?n*100-quote.debt:null],["Net profit if correct",quote?n*100-cost:null]].map(([label,value])=>
-              <div key={label}><dt>{label}</dt><dd>{!error&&typeof value==="number"?usd(value):"—"}</dd></div>)}</dl>}
-          <button className="button dark" type="submit" data-side={side} disabled={(remote&&!funded)||!data||!quote||cash===undefined||!!error}>
-            {pending?"Processing…":done?(remote?"Check status":"Filled"):data&&!ask?"No ask available":remote?"Buy "+side+" · Kalshi Demo":"Paper buy "+side+(quote&&!error?" · "+usd(quote.margin):"")}</button>
+          {poly && leverage>1 && <div className="ticket-row">Health factor
+            <strong>{health?health.hf.toFixed(3)+" · Liq. "+cents(health.trigger/10000):"—"}</strong>
+          </div>}
+          <dl>{[["Your funds",quote?.margin],["Position cost",quote?cost:null],
+            ...(leverage>1?[["Vault loan",quote?.debt],["Interest · 1% of loan",interest]]:[]),
+            ["Max loss",quote?debit:null],[leverage>1?"Payout after repayment":"Payout if correct",quote?n*scale-quote.debt:null],["Net profit if correct",quote?n*scale-cost-fee:null]].map(([label,value])=>
+              <div key={label}><dt>{label}</dt><dd>{!error&&typeof value==="number"?money(value):"—"}</dd></div>)}</dl>
+          <button className="button dark" type="submit" data-side={side} disabled={!data||!quote||cash===undefined||!!error}>
+            {pending?"Processing…":done?"Submitted":data&&!ask?"No ask available":"Open "+side+" · "+(quote&&!error?money(debit):"Devnet tUSD")}</button>
         </fieldset>
-        {receipt && <a href={"https://explorer.solana.com/tx/"+receipt+"?cluster=devnet"} target="_blank" rel="noreferrer">View Vault reservation ↗</a>}
-        {message&&<p role="status">{message} {done&&<Link onClick={close} href={remote?"/app#kalshi-demo":"/app#portfolio"}>Open Portfolio ↗</Link>}</p>}
+        {receipt && <a href={"https://explorer.solana.com/tx/"+receipt+"?cluster=devnet"} target="_blank" rel="noreferrer">View transaction ↗</a>}
+        {message&&<p role="status">{message}</p>}
       </form>}
       </div>
     </div>

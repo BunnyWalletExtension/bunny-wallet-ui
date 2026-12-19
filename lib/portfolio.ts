@@ -1,10 +1,11 @@
+import { sweep, type Books } from "./poly-fill.ts";
 import { marginQuote, marketPnl } from "./paper-margin.ts";
 import { products } from "./products.ts";
 import { cohortKey, groupProducts, positionValue, productValue, strategies,
   type Ledger, type PaperMarketPosition, type Strategy } from "./strategies.ts";
 import { vaultScenarios } from "./vault.ts";
 
-export type Bid = { yesBid: number | null; noBid: number | null };
+export type Bid = { books?:Books; yesBid: number | null; noBid: number | null };
 
 type Position = {
   id: string;
@@ -14,23 +15,24 @@ type Position = {
   order?: PaperMarketPosition;
   bid?: number | null;
   strategy?: Strategy;
+  chain?: {id:string;source:string;health:ReturnType<typeof import("./vault-health.ts").vaultHealth>;trigger?:number;debt:string;fee:string;margin:string};
 };
 export type ClosedPosition = Position & { closed: true; settledAt?: number; pnl: number; outcome: string };
 export type PortfolioPosition = ClosedPosition | (Position & { closed: false; pnl: number | null });
 
-export function portfolioSummary(ledger: Ledger, bids: ReadonlyMap<string, Bid>) {
+export function portfolioSummary(ledger: Ledger, bids: ReadonlyMap<string, Bid>, trades:PortfolioPosition[]=[]) {
   const rows: PortfolioPosition[] = [];
   const closed: ClosedPosition[] = [];
   for (const order of ledger.marketPositions ?? []) {
     const { margin, debt } = marginQuote(order.costCents, order.leverage ?? 1);
-    const position = { id: "market:" + order.id, title: order.title, capital: margin, order, detail: order.ticker };
+    const position = { id: "market:" + order.id, title: order.title, capital: margin+(order.fee??0), order, detail: order.ticker.startsWith("PM-") ? "Polymarket · " + order.ticker : order.ticker };
     if (order.result) {
       closed.push({ ...position, closed: true, settledAt: order.settledAt, outcome: order.result, pnl: marketPnl(order, order.result) });
       continue;
     }
     const quote = bids.get(order.ticker);
-    const bid = order.side === "YES" ? quote?.yesBid : quote?.noBid;
-    const pnl = bid == null ? null : Math.max(0, Math.round(bid * order.quantity * 100) - debt) - margin;
+    const bid = quote?.books ? sweep(quote.books[order.side].bids,order.quantity)?.avg : order.side === "YES" ? quote?.yesBid : quote?.noBid;
+    const pnl = bid == null ? null : Math.max(0, Math.round(bid * order.quantity * 100) - debt) - position.capital;
     rows.push({ ...position, closed: false, bid, pnl });
   }
 
@@ -67,6 +69,10 @@ export function portfolioSummary(ledger: Ledger, bids: ReadonlyMap<string, Bid>)
   for (const receipt of ledger.vault?.receipts ?? []) {
     closed.push({ id: "vault:" + receipt.cycleId, title: "Managed vault", capital: receipt.total - receipt.pnl,
       detail: "Vault cycle", closed: true, settledAt: receipt.settledAt, outcome: vaultScenarios[receipt.scenario], pnl: receipt.pnl });
+  }
+  for(const trade of trades){
+    if(trade.closed)closed.push(trade);
+    else rows.push(trade);
   }
   closed.sort((a, b) => (b.settledAt ?? 0) - (a.settledAt ?? 0));
   const realized = closed.reduce((sum, row) => sum + row.pnl, 0);

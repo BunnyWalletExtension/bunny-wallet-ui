@@ -430,3 +430,13 @@ body {
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
 }
+
+.network-picker { position:relative; display:inline-flex; align-items:center; color:var(--ink, #eef0f6); }
+.network-picker select { appearance:none; border:1px solid var(--rule); border-radius:10px; background:var(--panel); color:inherit; font-family:inherit; font-weight:600; font-size:14px; width:154px; height:44px; padding:0 28px 0 39px; cursor:pointer; color-scheme:dark; }
+.network-picker select:hover { background:color-mix(in srgb,var(--panel),white 5%); }
+.network-picker select:focus:not(:focus-visible) { outline:none; }
+.network-picker select:focus-visible { outline:2px solid #98bafa; outline-offset:2px; }
+.network-picker select:disabled { cursor:wait; }
+.network-picker svg { position:absolute; pointer-events:none; }
+.network-picker svg:first-child { left:12px; }
+.network-picker svg:last-child { right:11px; color:var(--muted); }

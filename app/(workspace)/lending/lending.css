@@ -1,0 +1,74 @@
+.ld {
+  width:min(1140px,100% - 2 * var(--gutter)); margin:clamp(24px,4vw,50px) auto 68px;
+  display:grid; gap:var(--gap); font-size:14px; font-variant-numeric:tabular-nums;
+  grid-template-columns:minmax(0,1fr); --sky:#78b6ff;
+}
+.ld-row,.ld-row span,.ld-row a,.ld-asset,.ld-options,.ld-input {display:flex; align-items:center; gap:8px}
+.ld-row {justify-content:space-between; flex-wrap:wrap}
+.ld h1 {font-size:clamp(30px,4vw,40px);line-height:1.15;letter-spacing:-.05em}
+.ld h2 {font-size:21px; letter-spacing:-.035em;line-height:1.3}
+.ld-net {color:#ffcf86; background:#302619; border:1px solid #5e4529; padding:6px 12px; border-radius:24px; font-size:13px; font-weight:550}
+.ld-net i {width:7px;height:7px;background:currentColor;border-radius:50%}
+.ld-layout {display:grid; grid-template-columns:minmax(0,1.7fr) minmax(340px,1fr); gap:var(--gap);align-items:start}
+.ld-panel,.ld-test {border-radius:20px;background:var(--panel);border:1px solid var(--line);padding:clamp(18px,2.3vw,30px);min-width:0}
+.ld-panel {display:grid;grid-template-columns:minmax(0,1fr);gap:20px;overflow-wrap:anywhere}
+.ld-market {background:radial-gradient(ellipse 80% 64% at top left,#21384980, transparent),var(--panel)}
+.ld-asset {gap:13px}
+.ld-asset>svg,.ld-input svg {color:white;background:#2775ca;border-radius:50%;padding:2px;stroke-width:1.6}
+.ld-asset span,.ld dt,.ld-ticket .ld-row span,.ld-caption,.ld-days,.ld-ticket small,.ld-ticket p {color:var(--soft)}
+.ld-stats {display:grid;grid-template-columns:1fr 1fr 1.1fr;gap:12px;padding:22px 0;border-block:1px solid var(--line)}
+.ld dt {font-size:13px}
+.ld dd {margin-top:4px; font-size:clamp(20px,2.1vw,30px);font-weight:650;letter-spacing:-.045em;line-height:1.25}
+.ld-stats div:first-child dd {color:var(--accent)}
+.ld-options {gap:4px}
+.ld-options button,.ld-retry {background:none;border:0;color:var(--soft);padding:0 10px;min-height:44px;min-width:44px;font-size:14px;font-weight:550;border-radius:9px;transition:color .15s,background .15s}
+.ld-options button:hover:not(:disabled),.ld-options button[aria-pressed=true] {background:#2c3039;color:var(--ink)}
+.ld-tools .ld-options:first-child button[aria-pressed=true],.ld-retry {color:var(--accent)}
+.ld-plot {--plot:var(--accent);margin-top:10px}
+.ld-plot[data-metric=tvl] {--plot:var(--sky)}
+.ld-graph {height:202px;position:relative;cursor:crosshair;color:var(--plot);touch-action:pan-y}
+.ld-graph,.ld-days {margin-right:68px}
+.ld-graph svg,.ld-gridline {position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.ld-gridline {height:0;border-top:1px dashed #ffffff20}
+.ld-gridline span {position:absolute;left:calc(100% + 10px);top:-10px;font-size:12px;color:var(--soft);white-space:nowrap}
+.ld-graph i {position:absolute;translate:-50% -50%;background:currentColor;width:9px;height:9px;border-radius:50%;box-shadow:0 0 0 5px color-mix(in srgb,currentColor 16%,transparent)}
+.ld-cross {position:absolute;top:0;bottom:0;border-left:1px dashed currentColor}
+.ld-tip {position:absolute;top:-14px;translate:-50% 0;white-space:nowrap;font-size:12px;background:var(--paper);padding:6px 8px;border-radius:6px;pointer-events:none}
+.ld-days,.ld-caption,.ld-ticket small {font-size:13px}
+.ld-days {margin-top:14px}
+.ld-caption a,.ld-test span:last-child {color:var(--blue)}
+.ld-empty {height:244px;display:grid;place-content:center;color:var(--soft)}
+.ld-tabs {background:var(--paper);border-radius:12px;padding:4px}
+.ld-ticket .ld-options button {flex:1}
+.ld-tabs button[aria-pressed=true] {color:var(--accent)}
+.ld-input {min-height:66px;padding:10px 14px;background:var(--paper);border:1px solid var(--rule);border-radius:12px;color:var(--ink);min-width:0;font-weight:600}
+.ld-input:focus-within {border-color:var(--accent)}
+.ld-input input {width:0;flex:1;color:inherit;background:none;border:0;font-size:25px;outline:0;font-weight:600}
+.ld-parts {margin-top:8px;gap:7px}
+.ld-parts button {background:#272b35;color:var(--ink)}
+.ld-details {display:grid;gap:13px;border-top:1px solid var(--line);padding-top:18px}
+.ld-details .ld-row:last-child strong {color:var(--positive)}
+.ld-ticket .button.dark {min-height:50px;font-size:16px}
+.ld-ticket small {line-height:1.55}
+.ld-ticket .error {color:var(--negative)}
+.ld-ticket .lending-receipt {display:grid}
+.ld-test {padding:16px 22px;border-radius:14px;color:var(--soft);transition:border-color .2s}
+.ld-test:hover {border-color:var(--blue)}
+@media(max-width:840px){
+ .ld-layout {grid-template-columns:minmax(0,1fr)}
+ .ld-graph {height:155px}
+ .ld-panel {gap:15px}
+}
+@media(max-width:520px){
+ .ld-asset>svg {width:36px;height:36px}
+ .ld h2 {font-size:18px}
+ .ld-stats {gap:6px;padding:16px 0}
+ .ld dt,.ld-caption,.ld-days {font-size:12px}
+ .ld dd {font-size:clamp(16px,4.8vw,22px)}
+ .ld-tools {gap:0}
+ .ld-tools button {padding:0 6px;font-size:13px}
+ .ld-tools .ld-options {gap:0}
+ .ld-test {padding:14px;font-size:13px}
+ .ld-graph,.ld-days {margin-right:56px}
+ .ld-gridline span {left:calc(100% + 6px)}
+}

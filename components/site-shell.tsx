@@ -52,7 +52,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
   const [search, setSearch] = useState("");
   const { address, openWallet } = useLending();
   const path = usePathname();
-  const page = path === "/vault" ? "vault" : (path === "/app" || path === "/app/tools") ? "portfolio" : "discover";
+  const page = path === "/vault" ? "vault" : path === "/app" ? "portfolio" : "discover";
   const searchable = path === "/";
   useEffect(() => {
     if (!searchable) setSearch("");
@@ -69,11 +69,9 @@ export function SiteShell({ children }: { children: ReactNode }) {
         <Link href="/app" aria-current={page === "portfolio" ? "page" : undefined}><Layers3 size={16} aria-hidden="true" /> Portfolio</Link>
         <Link href="/vault" aria-current={page === "vault" ? "page" : undefined}><Vault size={17} aria-hidden="true" /> Vault</Link>
       </nav>
-      {address ? <Link href="/app/tools#lending" className="button header-action">
-        {address.slice(0, 4)}…{address.slice(-4)} <Wallet size={16} aria-hidden="true" />
-      </Link> : <button type="button" className="button header-action" onClick={openWallet}>
-        Connect wallet <Wallet size={16} aria-hidden="true" />
-      </button>}
+      <button type="button" className="button header-action" onClick={openWallet} aria-haspopup="dialog">
+        {address ? address.slice(0,4)+"…"+address.slice(-4) : "Connect wallet"} <Wallet size={16} aria-hidden="true" />
+      </button>
     </header>
     {children}
     <footer className="site-footer">

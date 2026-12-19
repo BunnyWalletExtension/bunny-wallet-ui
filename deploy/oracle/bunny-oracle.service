@@ -1,0 +1,22 @@
+[Unit]
+Description=Bunny Vault Devnet pool oracle
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+WorkingDirectory=/opt/bunny-oracle
+EnvironmentFile=/opt/bunny-oracle/devnet.env
+ExecStart=/usr/bin/node scripts/poly-oracle.mjs --pool --watch
+Restart=no
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+StateDirectory=bunny-oracle
+UMask=0077
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

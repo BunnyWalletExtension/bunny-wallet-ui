@@ -13,7 +13,7 @@ export type TopicQuote = {
 };
 
 export type TopicQuotes = { markets: TopicQuote[]; checked: number; partial: boolean };
-export type TopicSelection = { article: Article; topic: Topic; offset: number };
+export type TopicSelection = { venue?: "kalshi" | "polymarket"; article: Article; topic: Topic; offset: number };
 
 const seriesTerms: Record<string, RegExp> = {
   KXNCAAFGAME: /\b(CFP|college football|bowl game|quarterback)\b/i,

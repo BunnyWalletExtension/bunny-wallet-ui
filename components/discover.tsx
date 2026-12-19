@@ -32,15 +32,15 @@ function timeLabel(published: number, now: number) {
   return new Date(published).toLocaleDateString("en-US", { day: "numeric", month: "short" });
 }
 
-function NewsCard({ article, index, now, select, activeTopics, activeSource, follow, saved, following, save, matches }: {
-  article: Article; index: number; now: number; select: () => void;
+function NewsCard({ venue, article, index, now, select, activeTopics, activeSource, follow, saved, following, save, matches }: {
+  venue: TopicSelection["venue"]; article: Article; index: number; now: number; select: () => void;
   activeTopics: Topic[]; activeSource: boolean;
   follow: () => void; saved: boolean; following: boolean; save: () => void; matches: (selection: TopicSelection) => void;
 }) {
   const [failed, setFailed] = useState(false);
   const { id, publisher, title, url, summary, topics, image, published } = article;
   const stamp = new Date(published);
-  const selection = { article, topic: topics.find(topic => activeTopics.includes(topic)) ?? topics[0], offset: index };
+  const selection = { venue, article, topic: topics.find(topic => activeTopics.includes(topic)) ?? topics[0], offset: index };
   const openMarkets = () => matches(selection);
   return <article className="social-post news-card" aria-labelledby={id}>
     <header className="post-author">
@@ -243,7 +243,7 @@ export function Discover() {
       <div className="feed-posts">
         {results.slice(0, limit).map((article, index) => <NewsCard key={article.id} index={index} article={article} now={now}
           select={() => selectSource(article.publisher)}
-          activeTopics={topics} activeSource={sources.includes(article.publisher)}
+          venue="polymarket" activeTopics={topics} activeSource={sources.includes(article.publisher)}
           following={journal.publishers.includes(article.publisher)} follow={() => togglePublisher(article.publisher)}
           saved={!!journal.savedNews[article.id]} save={() => toggleSave(article)} matches={setMatch} />)}
       </div>

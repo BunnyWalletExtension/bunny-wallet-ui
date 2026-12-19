@@ -5,7 +5,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { pnlHistory, pnlRanges, type DailyPnl, type PnlRange } from "../lib/pnl-history";
 import type { Ledger } from "../lib/strategies";
 
-const signed = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", signDisplay: "exceptZero" });
+const signed = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits:6, signDisplay: "exceptZero" });
 const axisMoney = new Intl.NumberFormat("en-US", {
   style: "currency", currency: "USD", notation: "compact", maximumFractionDigits: 2, minimumFractionDigits: 0,
 });
@@ -97,7 +97,7 @@ function drawPlot(canvas: HTMLCanvasElement, days: DailyPnl[], mode: ChartMode, 
   pen.fillStyle = "#c2fa74"; pen.fill();
 }
 
-export function PnlHistory({ ledger }: { ledger: Ledger }) {
+export function PnlHistory({ ledger,openPnl,chain }: { ledger: Ledger;openPnl:number|null;chain:{pnl:number;settledAt?:number}[] }) {
   const [now, setNow] = useState<number>();
   const [range, setRange] = useState<PnlRange>(30);
   const [mode, setMode] = useState<ChartMode>("cumulative");
@@ -111,9 +111,12 @@ export function PnlHistory({ ledger }: { ledger: Ledger }) {
     return () => window.clearInterval(timer);
   }, []);
 
-  const history = now !== undefined ? pnlHistory(ledger, range, now) : null;
+  const history = now !== undefined ? pnlHistory(ledger, range, now,chain) : null;
   const days = history?.days;
   const last = days?.at(-1);
+  // Open trades are a current snapshot, never historical realized income.
+  const marked=mode==="cumulative" && openPnl!==null && openPnl!==0;
+  if(last && marked)last.cumulative+=openPnl;
   const selectedIndex = days?.findIndex(({ day }) => day === selectedDay) ?? -1;
   const selected = selectedIndex < 0 ? (days?.length ?? 1) - 1 : selectedIndex;
   const point = days?.[selected];
@@ -131,7 +134,7 @@ export function PnlHistory({ ledger }: { ledger: Ledger }) {
   return <section className="pnl-card" aria-labelledby="pnl-title">
     <header className="pnl-header">
       <div>
-        <h2 id="pnl-title">Realized P&amp;L · {range}D</h2>
+        <h2 id="pnl-title">{marked?"P&L incl. open":"Realized P&L"} · {range}D</h2>
         <strong data-signal={signal(last?.cumulative ?? 0)}>{last ? formatMoney(last.cumulative) : "—"}</strong>
       </div>
       <div className="pnl-filters">
@@ -170,6 +173,7 @@ export function PnlHistory({ ledger }: { ledger: Ledger }) {
           onClick={() => setSelectedDay(days?.[selected + 1]?.day)}><ChevronRight size={18} aria-hidden="true" /></button>
       </div>
     </div>
+    {marked && <p className="muted">Latest point includes open positions.</p>}
     {history && <details className="pnl-breakdown">
       <summary>Daily breakdown</summary>
       <div className="pnl-table-scroll" role="region" aria-label="Daily P&L data" tabIndex={0}>

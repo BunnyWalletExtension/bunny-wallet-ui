@@ -1,109 +1,58 @@
 "use client";
+import { NetworkPicker } from "./network-picker";
 
-import { useEffect, useState } from "react";
-import { MarketDialog } from "./dialogs";
-import { DemoPortfolio } from "./kalshi-demo";
+import { useState } from "react";
+import { WalletBalances } from "./wallet-balances";
 import { PnlHistory } from "./pnl-history";
-import { readPaperLedger, subscribePaperLedger } from "../lib/paper-ledger";
-import { portfolioSummary, type Bid } from "../lib/portfolio";
-import { demoPortfolio } from "../lib/portfolio-demo";
-import { STARTING_BALANCE, type Ledger } from "../lib/strategies";
+import { portfolioSummary } from "../lib/portfolio";
+import {PositionAction} from "./position-action";
+import {useVaultTrades} from "./use-vault-trades";
+import "./vault-health.css";
+import { useLending } from "./live-lending";
+import { emptyLedger } from "../lib/strategies";
 import { ClosedPositions, OpenPositions, Pnl, TradeDetail, percent } from "./portfolio-positions";
 
+const devnet = process.env.NEXT_PUBLIC_TEST_POOL === "1";
+
 export function Portfolio() {
-  const [selected, select] = useState<string>();
-  const [demo, setDemo] = useState<ReturnType<typeof demoPortfolio>>();
-  const [browse, setBrowse] = useState(false);
-  const [kalshi, setKalshi] = useState(false);
-  const [paper, setPaper] = useState(false);
-  const [saved, setLedger] = useState<Ledger>();
-  const [error, setError] = useState(false);
-  const [quotes, setBids] = useState<Map<string, Bid>>();
+  const {address,openWallet}=useLending();
+  if(!address)return <main id="main" className="portfolio-view">
+    <div className="portfolio-heading"><h1>Portfolio</h1><NetworkPicker/></div>
+    <section className="trade-panel empty-portfolio">
+      <p>Connect your wallet to view your positions and P&amp;L.</p>
+      <button type="button" className="button dark" onClick={openWallet}>Connect wallet</button>
+    </section>
+  </main>;
+  return <WalletPortfolio key={address} wallet={address}/>;
+}
 
-  useEffect(() => {
-    setDemo(demoPortfolio(Date.now()));
-    const selectTab = () => {
-      setKalshi(window.location.hash === "#kalshi-demo");
-      setPaper(window.location.hash === "#portfolio");
-    };
-    selectTab();
-    window.addEventListener("hashchange",selectTab);
-    function sync() {
-      try {
-        setLedger(readPaperLedger());
-        setError(false);
-      } catch {
-        setError(true);
-      }
-    }
-    sync();
-    const unsubscribe = subscribePaperLedger(sync);
-    return () => { unsubscribe(); window.removeEventListener("hashchange",selectTab); };
-  }, []);
-
-  useEffect(() => {
-    setBids(undefined);
-    if (!paper || error) return;
-    const tickers = new Set(saved?.marketPositions?.filter(p => !p.result).map(p => p.ticker));
-    if (!tickers.size) return;
-    const controller = new AbortController();
-    let timer: number;
-    async function refresh() {
-      const next = new Map<string, Bid>();
-      await Promise.all(Array.from(tickers, async ticker => {
-        try {
-          const response = await fetch("/api/market-detail?ticker=" + encodeURIComponent(ticker), {
-            signal: controller.signal, cache: "no-store",
-          });
-          if (response.ok) next.set(ticker, await response.json());
-        } catch {
-          // Leave unquoted positions unpriced until the next refresh.
-        }
-      }));
-      if (controller.signal.aborted) return;
-      setBids(next);
-      timer = window.setTimeout(refresh, 30_000);
-    }
-    void refresh();
-    return () => {
-      controller.abort();
-      window.clearTimeout(timer);
-    };
-  }, [saved, paper, error]);
-
-  const ledger = paper ? (error ? undefined : saved) : demo?.ledger;
-  const bids = paper ? quotes : demo?.bids;
-  const summary = ledger ? portfolioSummary(ledger, bids ?? new Map()) : null;
-  const funded = STARTING_BALANCE + (ledger?.vault?.transfers ?? []).reduce(
-    (sum, transfer) => transfer.action === "topup" ? sum + transfer.amount : sum, 0);
-  const settled = ledger?.marketPositions?.filter(order => order.result) ?? [];
+function WalletPortfolio({wallet}:{wallet:string}) {
+  const chain=useVaultTrades(devnet?wallet:undefined);
+  const [selected, setSelected] = useState<string>();
+  const [action,setAction]=useState<"exit"|"add">();
+  function select(id?:string,mode?:"exit"|"add"){setAction(mode);setSelected(id)}
+  const ledger = emptyLedger();
+  const summary = portfolioSummary(ledger,new Map(),chain.trades);
+  const funded = [...summary.rows,...summary.closed].reduce((a,b)=>a+b.capital,0);
+  const settled = chain.trades.flatMap(p=>p.closed && p.order?.result?[p.order]:[]);
   const wins = settled.filter(order => order.result === order.side).length;
   const active = selected && (summary?.rows.find(row => row.id === selected) ?? summary?.closed.find(row => row.id === selected));
-  function tab(hash: string) {
-    window.history.replaceState(null, "", window.location.pathname + window.location.search + hash);
-    setKalshi(hash === "#kalshi-demo");
-    setPaper(hash === "#portfolio");
-  }
   return <main id="main" className="portfolio-view">
     <div className="portfolio-heading">
       <h1>Portfolio</h1>
-      <div className="pnl-toggle" role="group" aria-label="Portfolio data">
-        <button type="button" aria-pressed={!paper && !kalshi} onClick={() => tab("")}>Sample</button>
-        <button type="button" aria-pressed={paper && !kalshi} onClick={() => tab("#portfolio")}>My paper trades</button>
-        <button type="button" aria-pressed={kalshi} onClick={() => tab("#kalshi-demo")}>Kalshi Demo</button>
-      </div>
+      <NetworkPicker/>
     </div>
-    {kalshi ? <>
-      <button className="button dark demo-browse" onClick={()=>setBrowse(true)}>Browse Kalshi Demo markets</button>
-      <DemoPortfolio />
-      {browse && <MarketDialog close={()=>setBrowse(false)} />}
-    </> : !summary || !ledger ? error ? <p role="alert">Could not read your paper portfolio.</p> : <p role="status">Loading portfolio…</p> :
+    {devnet && <div className="devnet-portfolio">
+      <WalletBalances wallet={wallet} rows={chain.loading || chain.failed ? undefined : summary.rows}/>
+      {chain.failed && <p role="status">{chain.loading?"Devnet unavailable · Retrying…":"Last snapshot · Reconnecting…"}</p>}
+    </div>}
+    {!devnet ? <p role="status">SolDevnet unavailable</p> : chain.loading ? (chain.failed?null:<p role="status">Loading positions…</p>) :
       <div className="portfolio-grid">
         <section id="performance" className="portfolio-total trade-panel" aria-labelledby="total-label">
-          <h2 id="total-label">Total P&amp;L · {paper ? "Paper" : "Demo data"}</h2>
+          <h2 id="total-label">Trading P&amp;L{chain.trades.some(t=>!t.closed && t.chain?.source!=="Oracle") && " · Estimated"}</h2>
           <div className="portfolio-return">
             <Pnl cents={summary.total} />
-            {summary.total !== null && <span data-sign={Math.sign(summary.total)} title="Return on funded capital">{percent.format(summary.total / funded)}</span>}
+            {summary.total !== null && funded>0 && <span data-sign={Math.sign(summary.total)} title={chain.trades.length?"Return on position capital":"Return on funded capital"}>{percent.format(summary.total / funded)}</span>}
           </div>
           <div className="portfolio-split">
             <span>Realized <Pnl cents={summary.realized} /></span>
@@ -112,12 +61,14 @@ export function Portfolio() {
               {settled.length > 0 && <span className="win-meter" aria-hidden="true" style={{ background: `conic-gradient(var(--positive) ${wins / settled.length * 100}%, var(--rule) 0)` }} />}
             </span>
           </div>
-          {summary.total === null && <p role="status">{bids ? "Some prices unavailable" : "Updating prices…"}</p>}
-          <PnlHistory ledger={ledger} />
+          {summary.total === null && <p role="status">Some prices unavailable</p>}
+          <PnlHistory ledger={ledger} chain={summary.closed.filter(row=>row.chain)} openPnl={summary.total===null?null:summary.total-summary.realized} />
         </section>
-        <OpenPositions rows={summary.rows} select={select} loading={!bids} />
-        <ClosedPositions key={paper ? "paper" : "demo"} rows={summary.closed} select={select} />
-        {active && <TradeDetail position={active} demo={!paper} close={() => select(undefined)} />}
+        <OpenPositions rows={summary.rows} select={select} loading={false} />
+        <ClosedPositions rows={summary.closed} select={select} />
+        {active && action && active.order && !active.closed ?
+          <PositionAction key={active.id} position={active} action={action} owner={wallet} close={()=>select(undefined)} /> :
+          active && !action && <TradeDetail position={active} act={setAction} close={() => select(undefined)} />}
       </div>}
   </main>;
 }

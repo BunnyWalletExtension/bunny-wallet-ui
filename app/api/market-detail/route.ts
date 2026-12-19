@@ -1,3 +1,4 @@
+import { polyDetail } from "../../../lib/polymarket";
 import { demoRoot } from "../../../lib/kalshi-demo.ts";
 const base = demoRoot;
 type Bar = { end_period_ts: number; yes_ask?: {close_dollars?: string}; yes_bid?: {close_dollars?: string} };
@@ -19,6 +20,10 @@ export async function GET(request: Request) {
   const range = params.get("range");
   if (!/^[A-Z0-9][A-Z0-9_.-]{1,180}$/i.test(ticker) || (range && !["1","7","30"].includes(range))) {
     return Response.json({error:"Invalid market."}, {status:400});
+  }
+  if (/^PM-/i.test(ticker)) {
+    try { return await polyDetail(ticker.slice(3), range); }
+    catch { return Response.json({error:"Polymarket prices unavailable."},{status:503}); }
   }
   const end = Math.floor(Date.now()/1000);
   const start = end - Number(range)*86400;

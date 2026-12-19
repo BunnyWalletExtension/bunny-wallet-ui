@@ -223,3 +223,49 @@
   .closed-trades .pnl-toggle { width: 100%; }
   .closed-trades .pnl-toggle button { flex: 1; }
 }
+
+.trade-name .position-risk { display:block; font-size:12px; margin-top:6px; color:var(--muted); }
+.trade-name .position-risk[data-risk=true] { color:var(--falling); font-weight:650; }
+
+.position-actions { display:flex; gap:10px; align-items:center; }
+.position-actions .button { flex:1; min-height:44px; font-size:14px; }
+.trade-detail .position-actions { margin-top:16px; }
+.position-actions .exit-position { color:var(--falling); }
+.position-actions .button:hover { background:var(--surface-raised); }
+
+.empty-portfolio { margin-top:24px; padding:clamp(36px,8vw,100px) 20px; display:grid; justify-items:center; gap:20px; text-align:center; color:var(--muted); }
+
+.wallet-balances { padding:clamp(16px,2vw,28px) clamp(16px,2vw,28px) 6px; background:radial-gradient(ellipse 62% 98% at top left,#2b49364d,transparent),var(--panel); }
+.wallet-balances header, .balance-actions, .wallet-source, .wallet-source span, .wallet-source a { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.wallet-balances header { justify-content:space-between; margin-bottom:22px; gap:18px; }
+.wallet-balances h2 { font-size:14px; color:var(--muted); font-weight:500; }
+.account-total { display:block; font-size:clamp(30px,3.2vw,44px); letter-spacing:-.045em; line-height:1.2; overflow-wrap:anywhere; margin-top:4px; }
+.wallet-balances .account-total small { font-size:16px; }
+.balance-actions .button { min-height:44px; gap:6px; }
+.wallet-source { gap:6px 20px; border-top:1px solid var(--line); padding-top:5px; margin-top:22px; font-size:13px; color:var(--muted); }
+.wallet-source a { margin-left:auto; color:var(--accent); font-weight:600; min-height:44px; gap:3px; }
+.wallet-source a:hover { text-decoration:underline; }
+.portfolio-view .modal .vault-deposit { background:transparent; border:0; padding:20px 0 0; gap:16px; font-size:14px; }
+.portfolio-view .modal .vault-deposit p { line-height:1.5; }
+.wallet-balances dl { margin:0; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); }
+.wallet-balances dl div + div { padding-left:clamp(16px,2vw,28px); border-left:1px solid var(--line); }
+.wallet-balances dt, .wallet-balances small, .wallet-balances p { color:var(--muted); font-size:13px; letter-spacing:0; font-weight:500; }
+.wallet-balances dd { font-weight:650; margin:5px 0 0; font-size:clamp(18px,1.7vw,25px); letter-spacing:-.035em; overflow-wrap:anywhere; }
+.wallet-balances p { margin:14px 0 0; }
+@media(max-width:900px){
+  .wallet-balances dl { grid-template-columns:repeat(2,minmax(0,1fr)); row-gap:18px; }
+  .wallet-balances dl div:nth-child(odd) { border:0; padding:0 8px 0 0; }
+}
+@media(max-width:480px){
+  .balance-actions { width:100%; flex-wrap:nowrap; }
+  .balance-actions .button { flex:1; padding-inline:6px; font-size:13px; }
+  .wallet-source { gap:6px 12px; padding:10px 0; }
+  .wallet-source span:first-child { order:-2; }
+  .wallet-source a { order:-1; }
+  .wallet-balances dd small { display:block; }
+}
+@media(max-width:375px){
+  .balance-actions svg { display:none; }
+  .wallet-source span:first-child { width:100%; }
+  .wallet-source a { order:1; margin:0; }
+}

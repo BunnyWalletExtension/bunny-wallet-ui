@@ -269,7 +269,10 @@ export function LendingProvider({ children }: { children: ReactNode }) {
   const { choosing, closeWallet, wallets, working, connect, walletError } = lending;
   return <LendingContext.Provider value={lending}>
     {children}
-    {choosing && <Modal title="Connect a Solana wallet" close={closeWallet}>
+    {choosing && lending.address ? <Modal title="Wallet" close={closeWallet}>
+      <p className="modal-intro" style={{overflowWrap:"anywhere"}}>{lending.address}</p>
+      <button type="button" className="button outline" disabled={!!working} onClick={()=>void lending.disconnect()}>Disconnect wallet</button>
+    </Modal> : choosing && <Modal title="Connect a Solana wallet" close={closeWallet}>
       {wallets.length ? <div className="lending-wallet-list">{wallets.map((wallet, index) => <button
         type="button" className="button outline" key={`${wallet.name}-${index}`} disabled={Boolean(working)}
         onClick={() => void connect(wallet)}>{wallet.name}<ArrowUpRight size={16} /></button>)}</div> :

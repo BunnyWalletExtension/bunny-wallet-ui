@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { demoPortfolio } from "../lib/portfolio-demo.ts";
+import { demoPortfolio } from "./portfolio-fixture.ts";
 import { pnlHistory } from "../lib/pnl-history.ts";
 import { portfolioSummary } from "../lib/portfolio.ts";
 import { allocate, emptyLedger, settle, strategies, type PaperMarketPosition } from "../lib/strategies.ts";

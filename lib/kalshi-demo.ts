@@ -13,7 +13,7 @@ export type DemoOrder = {
 export function demoOrder(input: DemoOrder) {
   const { ticker, side, quantity, price, id } = input;
   const units = Math.round(price * 10000);
-  if (typeof ticker !== "string" || !/^[A-Z0-9][A-Z0-9_.-]{1,180}$/i.test(ticker) ||
+  if (typeof ticker !== "string" || /^PM-/i.test(ticker) || !/^[A-Z0-9][A-Z0-9_.-]{1,180}$/i.test(ticker) ||
       (side !== "YES" && side !== "NO") || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 10000 ||
       !Number.isFinite(price) || units < 1 || units >= 10000 || Math.abs(price * 10000 - units) > 1e-7 ||
       typeof id !== "string" || !/^[a-f0-9-]{36}$/i.test(id)) throw Error("Invalid demo order.");
