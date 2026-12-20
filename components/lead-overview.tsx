@@ -200,8 +200,8 @@ export function LeadOverview({
                             className="copy-link"
                             href={
                               copied
-                                ? "/trader-studio"
-                                : "/trader-studio?copy=" + encodeURIComponent(p.position)
+                                ? "/copy-trade"
+                                : "/copy-trade?copy=" + encodeURIComponent(p.position)
                             }
                           >
                             <Copy size={15} />

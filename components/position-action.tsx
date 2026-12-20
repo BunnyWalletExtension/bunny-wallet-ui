@@ -1,4 +1,5 @@
 "use client";
+import { positionsChanged } from "../lib/position-events";
 import {useEffect,useRef,useState} from "react";
 import type {PortfolioPosition} from "../lib/portfolio";
 import {Modal} from "./dialogs";
@@ -65,7 +66,7 @@ export function PositionAction({position,action,close,owner}:{position:Portfolio
         const result=await fetch("/api/smart-wallet?signature="+sig,{cache:"no-store"}).catch(()=>null);
         if(!result?.ok)continue;
         const {state}=await result.json();
-        if(state==="confirmed"){window.dispatchEvent(new Event("bunny:positions"));return}
+        if(state==="confirmed"){positionsChanged();return}
         if(state==="failed"){setSignature("");throw Error("Transaction failed. Refresh the quote.")}
       }
       setProblem("Confirmation pending. Check Explorer.");

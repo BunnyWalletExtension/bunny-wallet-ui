@@ -248,7 +248,7 @@ function LocalFeed(props: FeedProps) {
   );
   return props.studioPage ? (
     <div className="studio">
-      <h1>Trader Studio</h1>
+      <h1>Copy Trade</h1>
       <section className="studio-locked">
         <Layers3 size={36} aria-hidden="true" />
         <h2>{restoring ? "Checking session…" : address ? "Verify your wallet" : "Connect your wallet"}</h2>
@@ -695,7 +695,7 @@ function SignedFeed({
       return <article key={id}>
         <div className="row">{trader(s.creator)}{follow(s.creator)}</div>
         <div className="row">
-          <small>{s.chain_copiers} {s.chain_copiers===1?"copier":"copiers"} · Trader Studio</small>
+          <small>{s.chain_copiers} {s.chain_copiers===1?"copier":"copiers"} · Copy Trade</small>
           <button className="primary" onClick={()=>show("Trader overview",id)}>
             <Copy size={15}/>{plan?"Manage copy":"Copy trade"}
           </button>
@@ -1046,7 +1046,7 @@ function SignedFeed({
                     return <article key={plan.creator} className="studio-copy-active">
                       <div className="row"><strong>{name(plan.creator)}</strong><b className="YES">Copy active</b></div>
                       <small>{plan.ratio_pct===null?"Fixed":plan.ratio_pct+"% of lead"} · {(plan.cap_cents/100).toFixed(2)} tUSD per trade{plan.budget_cents!=null && " · "+plan.budget_cents/100+" tUSD total"}{plan.max_open && " · "+plan.max_open+" open max"}{plan.gap_cents!=null && " · +"+plan.gap_cents+"¢ max"}{plan.copy_side && " · "+plan.copy_side+" only"}</small>
-                      {plan.pending.length===0 && <small>Waiting for new Trader Studio positions</small>}
+                      {plan.pending.length===0 && <small>Waiting for new lead positions</small>}
                       <div className="row">
                         <button onClick={()=>strategy ? show("Trader overview",strategy.id) : run("stopStudioCopy",{id:plan.creator})}>{strategy?"Manage copy":"Stop copy"}</button>
                         {plan.pending.length>0 && strategy && <button className="primary" onClick={()=>show("Trader overview",strategy.id)}>Review new trades ({plan.pending.length})</button>}

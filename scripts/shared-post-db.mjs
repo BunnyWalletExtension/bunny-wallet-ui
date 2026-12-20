@@ -3,7 +3,8 @@ import { readFile } from "node:fs/promises";
 import { homedir, userInfo } from "node:os";
 import postgres from "postgres";
 import { simulate } from "../lib/social-local.ts";
-import { publishPosition } from "../lib/studio-chain.ts";
+import { studioQuotes } from "../lib/portfolio-studio.ts";
+import { condition, publishPosition } from "../lib/studio-chain.ts";
 import { postTerms } from "../lib/post-order-server.ts";
 import { postBill } from "../lib/post-order.ts";
 
@@ -66,7 +67,15 @@ try {
   const intent = crypto.randomUUID();
   const publish = (user = "an", p = held) => publishPosition(db, user, p, "Devnet share", intent);
   await assert.rejects(publish(), /unavailable/);
+  const holding = { id:"position",market:"dev-market",conditionId:condition("tech"),settled:false,debt:"0" };
+  const quotesFor = (owner="author",p=holding) => studioQuotes(db,owner,[p]);
+  assert.equal((await quotesFor()).size,0);
   await db`update studio_tickets set signature='test-open',confirmed_at=1 where digest='ticket'`;
+  assert.equal((await quotesFor()).get("position").yes,58);
+  assert.equal((await quotesFor("buyer")).size,0);
+  for(const mismatch of [{market:"other"},{id:"other"},{conditionId:"wrong"},{debt:"1"}]){
+    assert.equal((await quotesFor("author",{...holding,...mismatch})).size,0);
+  }
   await assert.rejects(publish("minh"), /unavailable/);
   await assert.rejects(publish("an", { ...held, market: "space" }), /unavailable/);
   const [a, b] = await Promise.all([publish(), publish()]);
@@ -102,6 +111,7 @@ try {
   await db`update markets set state='open' where id='tech'`;
   await db`update quotes set yes=60 where market='tech'`;
   await assert.rejects(postTerms(db, "buyer", order));
+  assert.equal((await quotesFor()).get("position").yes,60);
   const bill = postBill(10, 40, false);
   const opposite = await postTerms(db, "buyer", {
     ...order,

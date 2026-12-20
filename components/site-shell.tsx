@@ -52,7 +52,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
   const [search, setSearch] = useState("");
   const { address, openWallet } = useLending();
   const path = usePathname();
-  const page = path === "/trader-studio" ? "studio" : path === "/vault" ? "vault" : path === "/app" ? "portfolio" : "discover";
+  const page = path === "/copy-trade" ? "studio" : path === "/vault" ? "vault" : path === "/app" ? "portfolio" : "discover";
   const searchable = path === "/";
   useEffect(() => {
     if (!searchable) setSearch("");
@@ -67,7 +67,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
       <nav className="main-nav" aria-label="Main navigation">
         <Link href="/" aria-current={page === "discover" ? "page" : undefined}><Compass size={16} aria-hidden="true" /> Discover</Link>
         <Link href="/app" aria-current={page === "portfolio" ? "page" : undefined}><Layers3 size={16} aria-hidden="true" /> Portfolio</Link>
-        {process.env.NEXT_PUBLIC_STUDIO === "1" && <Link href="/trader-studio" aria-current={page === "studio" ? "page" : undefined}><ChartNoAxesCombined size={17} aria-hidden="true" /> Trader Studio</Link>}
+        {process.env.NEXT_PUBLIC_STUDIO === "1" && <Link href="/copy-trade" aria-current={page === "studio" ? "page" : undefined}><ChartNoAxesCombined size={17} aria-hidden="true" /> Copy Trade</Link>}
         <Link href="/vault" aria-current={page === "vault" ? "page" : undefined}><Vault size={17} aria-hidden="true" /> Vault</Link>
       </nav>
       <button type="button" className="button header-action" onClick={openWallet} aria-haspopup="dialog">

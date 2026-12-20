@@ -15,7 +15,7 @@ type Position = {
   order?: PaperMarketPosition;
   bid?: number | null;
   strategy?: Strategy;
-  chain?: {id:string;source:string;health:ReturnType<typeof import("./vault-health.ts").vaultHealth>;trigger?:number;debt:string;fee:string;margin:string};
+  chain?: {studio?:import("./studio-mark.ts").StudioQuote;id:string;source:string;health:ReturnType<typeof import("./vault-health.ts").vaultHealth>;trigger?:number;debt:string;fee:string;margin:string};
 };
 export type ClosedPosition = Position & { closed: true; settledAt?: number; pnl: number; outcome: string };
 export type PortfolioPosition = ClosedPosition | (Position & { closed: false; pnl: number | null });

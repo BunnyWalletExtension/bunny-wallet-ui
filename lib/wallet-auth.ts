@@ -23,7 +23,7 @@ export async function challenge(db: postgres.Sql, origin: string, address: strin
     new URL(origin).host + " wants you to sign in with your Solana account:",
     address,
     "",
-    "Sign in to BunnyWallet Trader Studio. This does not authorize transactions or transfers.",
+    "Sign in to BunnyWallet Copy Trade. This does not authorize transactions or transfers.",
     "",
     "URI: " + origin,
     "Version: 1",

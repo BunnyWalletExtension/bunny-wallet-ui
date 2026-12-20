@@ -1,3 +1,4 @@
+import { studioMark } from "./studio-mark.ts";
 import {studioLimit,type StudioLimits} from "./community-price.ts";
 import {ticketMarkets} from "./ticket-history-server.ts";
 import { postTerms, postTransfers } from "./post-order-server.ts";
@@ -17,11 +18,8 @@ import { units, devnet, ata, meta, createAta, ROOT, TOKEN, discriminator } from 
 import { addresses, genesis, instruction, u64 } from "./poly-vault.ts";
 import type postgres from "postgres";
 
-export const condition = (market: string) =>
-  "0x" +
-  createHash("sha256")
-    .update("bunny-studio-devnet-v1:" + market)
-    .digest("hex");
+import { condition } from "./studio-condition.ts";
+export { condition };
 export const digest = (message: Uint8Array) => createHash("sha256").update(message).digest("hex");
 export async function network() {
   if (process.env.VERCEL ? process.env.VERCEL_ENV !== "production" : process.env.NODE_ENV === "production")
@@ -216,8 +214,7 @@ export async function studioData(db: postgres.Sql, address: string) {
     const yes = markets.find((m) => m.id === r.market)!.yes;
     const qty = Number(p.readBigUInt64LE(113)) / 1e6,
       entry = Number(p.readBigUInt64LE(121)) / 10000 / qty;
-    const exit = p[155] === 1 ? p.readUInt16LE(156) - 10001 : null;
-    const mark = p[145] ? (exit !== null && exit >= 0 ? exit / 100 : null) : p[112] ? yes : 100 - yes;
+    const mark = studioMark(yes, !!p[112], !!p[145], p[155] === 1 ? p.readUInt16LE(156) : null);
     return {
       fee: Number(r.fee_micros),
       postId: r.post_id as string | null,

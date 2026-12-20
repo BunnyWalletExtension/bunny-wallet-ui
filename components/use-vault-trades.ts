@@ -1,4 +1,5 @@
 "use client";
+import { watchPositions } from "../lib/position-events";
 import {useState,useEffect} from "react";
 import {portfolioTrade,type ChainTrade,type Indicative} from "../lib/portfolio-vault";
 import {markStatus} from "../lib/vault-health";
@@ -11,8 +12,7 @@ export function useVaultTrades(wallet?:string){
   const [revision,refresh]=useState(0);
   useEffect(()=>{
     const update=()=>refresh(n=>n+1);
-    window.addEventListener("bunny:positions",update);
-    return ()=>window.removeEventListener("bunny:positions",update);
+    return watchPositions(update);
   },[]);
   const [time,setTime]=useState(0);
   useEffect(()=>{
@@ -20,10 +20,10 @@ export function useVaultTrades(wallet?:string){
     let timer:ReturnType<typeof setTimeout>;
     const controller=new AbortController();
     const interval=setInterval(()=>setTime(Date.now()),1000);
-    const key="bunny:devnet:tUSD:"+wallet;
+    const key="bunny:devnet:tUSD:v2:"+wallet;
     try{
       const cached:Feed=JSON.parse(sessionStorage.getItem(key)??"null");
-      if(cached?.wallet===wallet && Date.now()-cached.at<300000 && Array.isArray(cached.rows)){
+      if(!revision && cached?.wallet===wallet && Date.now()-cached.at<10000 && Array.isArray(cached.rows)){
         setTime(Date.now());setFeed(cached);
         const stored=JSON.parse(sessionStorage.getItem(key+":quotes")??"{}");
         if(stored && typeof stored==="object")setQuotes(stored);

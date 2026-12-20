@@ -1,4 +1,5 @@
 "use client";
+import { positionsChanged } from "../lib/position-events";
 
 import { useEffect, useId, useRef, useState } from "react";
 import {TicketAllocation, TicketSides} from "./ticket-controls";
@@ -156,7 +157,7 @@ export function OrderTicket({market,side:initial,back,close,fromPortfolio,initia
             const r=await fetch("/api/smart-wallet?signature="+signature,{cache:"no-store"}).catch(()=>null);
             if(!r?.ok)continue;
             const {state}=await r.json();
-            if(state==="confirmed"){window.dispatchEvent(new Event("bunny:positions"));setMessage("Position opened from your tUSD Vault.");return}
+            if(state==="confirmed"){positionsChanged();setMessage("Position opened from your tUSD Vault.");return}
             if(state==="failed"){setDone(false);setMessage("Devnet transaction failed. Review a fresh quote.");return}
           }
           setMessage("Confirmation pending. Check Explorer before retrying.");

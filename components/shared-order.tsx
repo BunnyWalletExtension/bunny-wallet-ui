@@ -1,4 +1,5 @@
 "use client";
+import { positionsChanged } from "../lib/position-events";
 import { MarketChart } from "./ticket-chart";
 import { useState, useRef } from "react";
 import { useLending } from "./live-lending";
@@ -42,7 +43,7 @@ export function SharedOrder({
     fail("");
     const key = "bunny.studio.pending." + address;
     try {
-      if (localStorage.getItem(key)) throw Error("Check your pending transaction in Trader Studio first.");
+      if (localStorage.getItem(key)) throw Error("Check your pending transaction in Copy Trade first.");
       const signature = await signSmart(
         {
           action: "studioOrder",
@@ -73,14 +74,15 @@ export function SharedOrder({
         if (result.failed || result.confirmed) {
           if (localStorage.getItem(key) === signature) localStorage.removeItem(key);
           if (result.failed) throw Error("Transaction failed. No fee credited.");
+          positionsChanged();
           confirmed(true);
           return;
         }
         if (!response.ok) break;
       }
-      fail("Confirmation pending. Check Trader Studio.");
+      fail("Confirmation pending. Check Copy Trade.");
     } catch (e) {
-      fail(e instanceof Error ? e.message : "Check the transaction in Trader Studio.");
+      fail(e instanceof Error ? e.message : "Check the transaction in Copy Trade.");
     } finally {
       lock.current = false;
       wait(false);

@@ -1,3 +1,5 @@
+import { socialDb } from "../../../lib/social-db";
+import { studioQuotes } from "../../../lib/portfolio-studio";
 import { oracleStatus,positionLabels } from "../../../lib/oracle-status";
 import { prepareExit, preparePoly, QuoteError } from "../../../lib/poly-vault";
 import { activeHolds,releaseHold } from "../../../lib/demo-holds";
@@ -24,8 +26,16 @@ export async function GET(request: Request) {
       if (!owner) return error("Wallet required.", 400);
       const positions = await bunnyHealth(owner,mint,portfolio);
       if (params.get("asset") !== "tUSD") return Response.json(positions,{headers});
-      const labels=await positionLabels(positions);
+      const studio = portfolio && socialDb
+        ? await studioQuotes(socialDb, owner.toBase58(), positions).catch(() => {
+            console.warn("Copy Trade quotes unavailable");
+            return null;
+          })
+        : null;
+      const labels=await positionLabels(positions.filter(p=>!studio?.has(p.id)));
       return Response.json(positions.map(p=>{
+        const quote = studio?.get(p.id);
+        if (quote) return {...p,title:quote.title,studio:quote};
         const info=labels.get(p.market);
         return {...p,title:info?.title,ticker:info?.ticker};
       }),{headers});

@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { TraderStudio } from "../../../components/community-feed";
 import "./studio.css";
 
-export const metadata = { title: "Trader Studio — BunnyWallet" };
+export const metadata = { title: "Copy Trade — BunnyWallet" };
 
 export default function StudioPage() {
   if (process.env.NEXT_PUBLIC_STUDIO !== "1") notFound();

@@ -2,6 +2,9 @@ import type { NextConfig } from "next";
 
 const config: NextConfig = {
   devIndicators: false,
+  async redirects() {
+    return [{ source: "/trader-studio", destination: "/copy-trade", permanent: true }];
+  },
   // A Vercel instance cannot retain the SQLite journal and per-order refund keys.
   env: {
     NEXT_PUBLIC_STUDIO: process.env.NODE_ENV === "development" ||

@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { decimalUsdc } from "../lib/lending";
 import { risk } from "../lib/poly-fill";
 
@@ -66,6 +67,7 @@ export function TradeDetail({ position, close,act }: { act:(mode:"exit"|"add")=>
           <button type="button" className="button outline" aria-haspopup="dialog" onClick={()=>act("add")}>+ Add</button>
           <button type="button" className="button outline exit-position" aria-haspopup="dialog" onClick={()=>act("exit")}>Close</button>
         </div>}
+      {chain?.studio && !closed && <Link className="button outline" href={"/copy-trade?position="+encodeURIComponent(chain.id)}>Manage in Copy Trade ↗</Link>}
       <dl>
         {order && <>
           <div><dt>Contracts</dt><dd>{order.quantity} × {order.side}</dd></div>
@@ -74,11 +76,16 @@ export function TradeDetail({ position, close,act }: { act:(mode:"exit"|"add")=>
             <dd>{closed ? position.outcome==="Refund" ? "—" : order.exit!=null ? cents(order.exit*100) : order.result === order.side ? "$1.00" : "$0.00" : position.bid == null ? "No quote" : cents(position.bid * 100)}</dd></div>
           {chain && <>
             <div><dt>Margin</dt><dd>{decimalUsdc(BigInt(chain.margin))} tUSD</dd></div>
+            {chain.studio ? <>
+              {Number(chain.studio.feeMicros)>0 && <div><dt>Trading fee</dt><dd>{decimalUsdc(BigInt(chain.studio.feeMicros))} tUSD</dd></div>}
+              {Number(chain.studio.shareMicros)>0 && <div><dt>Lead share</dt><dd>{decimalUsdc(BigInt(chain.studio.shareMicros))} tUSD</dd></div>}
+            </> : <>
             <div><dt>Debt</dt><dd>{decimalUsdc(BigInt(chain.debt))} tUSD</dd></div>
             <div><dt>Interest</dt><dd>{decimalUsdc(BigInt(chain.fee))} tUSD</dd></div>
             {!closed && !health && chain.source!=="Oracle" && <>
               <div><dt>Oracle</dt><dd>{chain.source}</dd></div>
               {chain.trigger!=null && <div><dt>Liquidation · {order.side}</dt><dd>≤ {cents(chain.trigger/100)}</dd></div>}
+            </>}
             </>}
           </>}
           {health && <>

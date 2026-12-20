@@ -1,4 +1,6 @@
 "use client";
+import { positionsChanged, watchPositions } from "../lib/position-events";
+import { copyTabs } from "../lib/copy-tabs";
 import { studioLimit } from "../lib/community-price";
 import { MarketChart } from "./ticket-chart";
 import { useState, useEffect, useCallback, useRef } from "react";
@@ -64,7 +66,7 @@ export function DevnetStudio({
     [error, fail] = useState(""),
     [actionError, warn] = useState(""),
     [receipt, receiptFor] = useState("");
-  const [tab, view] = useState("Positions"),
+  const [selected, view] = useState(""),
     [id, pick] = useState(""),
     [side, choose] = useState("YES"),
     [qty, size] = useState(1);
@@ -94,6 +96,7 @@ export function DevnetStudio({
         try {
           const result = await request(address, "studioConfirm", pending);
           if (result.confirmed || result.failed) localStorage.removeItem(storage);
+          if (result.confirmed) positionsChanged();
           if (result.failed) {
             receiptFor("");
             warn("Devnet rejected the transaction. No order was recorded.");
@@ -114,17 +117,29 @@ export function DevnetStudio({
   useEffect(() => {
     if (busy || review) return;
     void load();
+    const unsubscribe = watchPositions(() => void load());
     const t = setInterval(() => {
       if (document.visibilityState === "visible") void load();
     }, 15000);
     return () => {
+      unsubscribe();
       clearInterval(t);
       sequence.current++;
     };
   }, [load, busy, review]);
   const reviewed = useRef(false);
   useEffect(() => {
-    if (!data || isLead || reviewed.current) return;
+    if (!data || reviewed.current) return;
+    const target = new URLSearchParams(window.location.search).get("position");
+    if (target) {
+      reviewed.current = true;
+      const match = data.positions.find(p => p.position === target && p.owner === address);
+      if (!match) return;
+      view(match.closed ? "History" : match.copied ? "Copied positions" : isLead ? "Positions" : "Direct orders");
+      requestAnimationFrame(() => document.getElementById("position-" + target)?.focus());
+      return;
+    }
+    if (isLead) return;
     reviewed.current = true;
     const requested = new URLSearchParams(window.location.search).get("copy");
     if (!requested) return;
@@ -175,7 +190,7 @@ export function DevnetStudio({
     localStorage.setItem(storage, signature);
     orderFor(false);
     copy(undefined);
-    view("Positions");
+    if ("kind" in values && values.kind === "open") view(isLead ? "Positions" : "Copied positions");
     for (let i = 0; i < 12; i++) {
       await new Promise((done) => setTimeout(done, 1500));
       const result = await request(address, "studioConfirm", signature);
@@ -185,6 +200,7 @@ export function DevnetStudio({
           receiptFor("");
           throw Error("Transaction failed.");
         }
+        positionsChanged();
         return;
       }
     }
@@ -229,23 +245,14 @@ export function DevnetStudio({
     }
   }
   const rows = data?.positions ?? [];
-  const mine = rows.filter((p) => p.owner === address);
-  const active = mine.filter((p) => !p.closed);
-  const copies = rows.filter((p) => p.leader === address);
-  const others = rows.filter(
-    (p) => p.owner !== address && p.registered && p.accepting && !p.copied && !p.closed,
-  );
+  const { mine, active, copies, tabs } = copyTabs(rows, address, isLead);
+  const tab = tabs[selected] ? selected : Object.keys(tabs)[0];
+  const shown = tabs[tab];
   const m = data?.markets.find((m) => m.id === id) ?? data?.markets[0];
   const price = m ? (side === "YES" ? m.yes : 100 - m.yes) : 0;
   const plan=signal && data?.plans.find(p=>p.lead===signal.owner);
   const limited=plan && signal && studioLimit(plan,{...signal,mark:price},rows,address);
   const maxQty=limited?.qty??1000;
-  const tabs: Record<string, Position[]> = {
-    Positions: active,
-    ...(isLead ? { Copiers: copies } : { "Lead trades": others }),
-    History: mine.filter((p) => p.closed),
-  };
-  const shown = tabs[tab] ?? active;
   const trader = data?.traders.find((t) => t.address === signal?.owner);
   const leadTrades = signal ? rows.filter((p) => p.owner === signal.owner && !p.copied) : [];
   const total = mine.reduce((n, p) => n + (p.pnl ?? 0) / 100 - (p.share + p.fee) / 1e6, 0);
@@ -258,7 +265,7 @@ export function DevnetStudio({
           <span className="studio-label">
             Solana Devnet · <span style={{ textTransform: "none" }}>{short(address)}</span>
           </span>
-          <h1>Trader Studio</h1>
+          <h1>Copy Trade</h1>
         </div>
         {profileButton}
         <div className="line dn-tools">
@@ -499,7 +506,7 @@ export function DevnetStudio({
                   </button>
                 ))}
               </div>
-              {tab === "Positions" && active.length > 0 && !review && (
+              {tab !== "History" && shown.length > 0 && shown.every((p) => p.owner === address) && !busy && !review && (
                 <button
                   className="close-all"
                   disabled={busy || !!pending}
@@ -509,19 +516,19 @@ export function DevnetStudio({
                       setProgress("");
                       orderFor(false);
                       copy(undefined);
-                      setReview(closePlan(rows, address));
+                      setReview(closePlan([...tabs.History, ...shown], address));
                     } catch (e) {
                       warn(e instanceof Error ? e.message : "Refresh positions.");
                     }
                   }}
                 >
-                  Close all positions ({active.length})
+                  Close all positions ({shown.length})
                 </button>
               )}
             </div>
             {review && (
               <section className="dn-position close-review" aria-label="Close all positions">
-                <h3>Close all positions?</h3>
+                <h3>Close all in {tab}?</h3>
                 <small>
                   Only your wallet · {review.length} wallet {review.length===1?"approval":"approvals"}. If interrupted, confirmed
                   closures stay final.
@@ -554,20 +561,13 @@ export function DevnetStudio({
               </section>
             )}
             {busy && !progress && <p role="status">Waiting for wallet or Devnet confirmation…</p>}
-            {!shown.length && <p>No {tab.toLowerCase()} on Devnet.</p>}
+            {!shown.length && <p>{tab === "History" ? "No closed positions yet." : "No open " + tab.toLowerCase() + "."}</p>}
             {!review &&
               shown.map((p) => {
                 const share = profitShare(rows, p);
                 const net = p.pnl === null ? null : p.pnl / 100 - (p.fee + p.share) / 1e6;
-                const canCopy =
-                  !isLead &&
-                  p.accepting &&
-                  p.owner !== address &&
-                  !p.closed &&
-                  !p.copied &&
-                  !active.some((a) => a.copied === p.position);
                 return (
-                  <article key={p.position} className="dn-position">
+                  <article key={p.position} id={"position-" + p.position} tabIndex={-1} className="dn-position">
                     <div className="row">
                       <strong>{data.markets.find((m) => m.id === p.market)?.question}</strong>
                       <b className={(net ?? 0) < 0 ? "NO" : "YES"}>
@@ -576,7 +576,7 @@ export function DevnetStudio({
                     </div>
                     <small>
                       {p.owner !== address ? "@" + p.handle + " · " : ""}
-                      {p.leader ? "Copy of " + short(p.leader) + " · " : ""}
+                      {p.leader && p.owner === address ? "Copy of " + short(p.leader) + " · " : ""}
                       {new Date(p.opened).toLocaleString()} · {p.closed ? "Closed" : "Open"}
                     </small>
                     {p.owner === address && !p.closed && (
@@ -657,21 +657,6 @@ export function DevnetStudio({
                           }}
                         >
                           Close &amp; withdraw
-                        </button>
-                      )}
-                      {canCopy && (
-                        <button
-                          className="primary"
-                          onClick={() => {
-                            copy(p);
-                            pick(p.market);
-                            choose(p.side);
-                            size(copySize(data, p,address));
-                            orderFor(true);
-                            window.scrollTo({ top: 0, behavior: "smooth" });
-                          }}
-                        >
-                          Copy position
                         </button>
                       )}
                     </div>

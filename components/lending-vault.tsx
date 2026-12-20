@@ -1,4 +1,5 @@
 "use client";
+import { positionsChanged } from "../lib/position-events";
 import { NetworkPicker } from "./network-picker";
 
 import { useEffect, useState } from "react";
@@ -69,7 +70,7 @@ export function PoolView({asset,select,transfer}:{transfer?:"deposit"|"withdraw"
         clearInterval(timer);
         setSignature("");
         setReceipt(signature);
-        if(state==="confirmed")window.dispatchEvent(new Event("bunny:positions"));
+        if(state==="confirmed")positionsChanged();
         setStatus(state === "confirmed" ? "Confirmed on Devnet." : "Transaction failed.");
         refresh(n => n + 1);
       } catch { /* Retry the same signature without submitting again. */ }

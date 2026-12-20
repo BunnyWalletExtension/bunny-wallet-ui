@@ -83,7 +83,7 @@ const origin = "http://127.0.0.1:3219";
       if (["subscribe", "buy", "post"].includes(b.action)) throw Error("Unexpected mutation " + b.action);
       await r.continue();
     });
-    await p.goto(origin + "/trader-studio", { waitUntil: "domcontentloaded" });
+    await p.goto(origin + "/copy-trade", { waitUntil: "domcontentloaded" });
     await p.locator(".studio-locked button").waitFor();
     await p.waitForTimeout(500);
     await p.locator(".studio-locked button").click();

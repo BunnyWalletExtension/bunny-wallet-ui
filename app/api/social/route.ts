@@ -1,3 +1,4 @@
+import postgres from "postgres";
 import { socialOrigin, publicAction } from "../../../lib/social-runtime";
 import {
   shareStudioPosition,
@@ -8,32 +9,12 @@ import {
 } from "../../../lib/studio-chain";
 import { challenge, signIn, sessionDetails, WalletError } from "../../../lib/wallet-auth";
 import { marketById, searchMarkets } from "../../../lib/community-markets";
-import postgres from "postgres";
-import { homedir, userInfo } from "node:os";
+import { hosted, socialDb as db } from "../../../lib/social-db";
 import { Invalid, simulate } from "../../../lib/social-local";
 import { NextRequest, NextResponse } from "next/server";
 
 export const runtime = "nodejs";
 export const maxDuration = 45;
-const hosted = !!process.env.VERCEL;
-const db = hosted
-  ? process.env.VERCEL_ENV === "production" && process.env.DATABASE_URL
-    ? postgres(process.env.DATABASE_URL, {
-        ssl: "verify-full",
-        max: 2,
-        prepare: false,
-        idle_timeout: 10,
-        connect_timeout: 10,
-      })
-    : null
-  : postgres({
-      host: homedir() + "/.bunny-pg",
-      port: 55437,
-      user: userInfo().username,
-      database: "bunny_wallet_social",
-      max: 3,
-      idle_timeout: 10,
-    });
 async function handle(req: NextRequest) {
   if (!db || (!hosted && process.env.NODE_ENV !== "development")) return new Response(null, { status: 404 });
   if (

@@ -178,7 +178,7 @@ export function ProfileFields({
         />
       </label>
       <small>
-        Your profile is public. Changes apply to this wallet across Discover and Trader Studio.
+        Your profile is public. Changes apply to this wallet across Discover and Copy Trade.
       </small>
     </>
   );

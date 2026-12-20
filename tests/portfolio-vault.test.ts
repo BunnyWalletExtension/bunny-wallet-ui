@@ -75,3 +75,42 @@ test("a 1× position reports P&L and exit proceeds without lending health",()=>{
   assert.equal(open.pnl,-2.5);
   assert.equal(portfolioTrade({...unleveraged,settled:true,liquidationBps:11701},25).pnl,-5);
 });
+
+const studio = {
+  title: "Visitors score twice", yes: 68, copied: true, feeMicros: "0", shareMicros: "0",
+};
+const copy: ChainTrade = {
+  ...no, studio, face: "100000000", margin: "38000000", fee: "0", debt: "0", observed: 0, yesBps: 0,
+};
+
+test("Copy Trade uses the matching side even without a Polymarket label or oracle", () => {
+  const row = portfolioTrade(copy, 25);
+  assert.equal(row.title, studio.title);
+  assert.equal(row.bid, 0.32);
+  assert.equal(row.pnl, -600);
+  assert.equal(row.chain?.source, "Copy Trade · Copied");
+  const update = portfolioTrade({...copy, studio: {...studio,yes: 55}}, 30);
+  assert.equal(update.id, row.id);
+  assert.equal(update.pnl, 700);
+});
+
+test("shared post fee is counted once and quoted YES order stays a single direct position", () => {
+  const direct = portfolioTrade({...copy, yes: true, face: "80000000", margin: "36000000",
+    studio: {...studio,yes:53,copied:false,feeMicros:"360000"}}, 25);
+  assert.equal(direct.capital, 3636);
+  assert.equal(direct.pnl, 604);
+  assert.equal(direct.chain?.source, "Copy Trade · Direct");
+  const summary = portfolioSummary(emptyLedger(),new Map(),[direct,portfolioTrade(no,25)]);
+  assert.equal(summary.rows.length, 2);
+});
+
+test("confirmed NO exit uses actual exit price and lead share, independent of later quotes", () => {
+  const closed = portfolioTrade({...copy, settled:true,liquidationBps:14501,
+    studio: {...studio,yes:90,shareMicros:"700000"}}, 50);
+  assert.equal(closed.closed, true);
+  assert.equal(closed.bid, 0.45);
+  assert.equal(closed.pnl, 630);
+  const summary = portfolioSummary(emptyLedger(),new Map(),[closed]);
+  assert.equal(summary.rows.length, 0);
+  assert.equal(summary.closed.length, 1);
+});
