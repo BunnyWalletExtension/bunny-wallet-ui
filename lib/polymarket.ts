@@ -74,8 +74,10 @@ async function history(tokens:string[],start:number,end:number) {
   const bars=new Map<number,{time:number;yes:number|null;no:number|null}>();
   const span=15*86400;
   const windows=Array.from({length:Math.ceil((end-start)/span)},(_,i)=>start+i*span);
-  await Promise.all(tokens.flatMap((token,i)=>windows.map(async from=>{
-    const seconds=end-start===86400?300:3600;
+  const seconds=end-start<=86400?300:end-start>30*86400?86400:3600;
+  // Limit parallel requests for markets older than the provider's 15-day page.
+  const jobs=tokens.flatMap((token,i)=>windows.map(from=>({token,i,from})));
+  async function readPage({token,i,from}:typeof jobs[number]) {
     const {data}=await get("https://data-api.polymarket.com/v2/prices-history?tokenId="+token+
       "&start="+from+"&end="+Math.min(end,from+span)+"&bucketSeconds="+seconds+"&limit=1000");
     for (const {timestamp:time,price} of data) {
@@ -84,7 +86,8 @@ async function history(tokens:string[],start:number,end:number) {
       bar[i?"no":"yes"]=price;
       bars.set(time,bar);
     }
-  })));
+  }
+  for(let i=0;i<jobs.length;i+=8) await Promise.all(jobs.slice(i,i+8).map(readPage));
   return [...bars.values()].sort((a,b)=>a.time-b.time);
 }
 
@@ -99,7 +102,11 @@ export async function polyDetail(id:string,range:string|null) {
   }
   const info=binary(m,Date.now());
   if (!info) return Response.json({conditionId:m.conditionId,error:"Market unavailable or closed."},{status:409});
-  const end=Math.floor(Date.now()/1000),start=end-Number(range)*86400;
+  const end=Math.floor(Date.now()/1000);
+  const opened=Math.floor(Date.parse(m.startDate || m.createdAt)/1000);
+  const start=range==="all"?opened:end-Number(range)*86400;
+  if(range==="all" && (!Number.isFinite(start) || start<1577836800 || start>=end))
+    return Response.json({error:"Market opening unavailable."},{status:503});
   const [[yes,no],bars]=await Promise.all([
     Promise.all(info.tokens.map(async token=>{
       const book=await get("https://clob.polymarket.com/book?token_id="+token);

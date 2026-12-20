@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import {TicketAllocation, TicketSides} from "./ticket-controls";
+import {PriceHistory,detail,type Detail,cents} from "./ticket-chart";
 import Link from "next/link";
 import { useLending } from "./live-lending";
 import { ArrowLeft } from "lucide-react";
-import { depthSizing,midpoint,risk,sweep,type Books } from "../lib/poly-fill";
+import { depthSizing,midpoint,risk,sweep } from "../lib/poly-fill";
 import { fresh } from "../lib/poly-risk";
 import type { BunnyPool } from "../lib/bunny-pool";
 import { reserveUnits } from "../lib/lending";
@@ -12,51 +14,6 @@ import { MAX_CONTRACTS, MAX_LEVERAGE, MIN_LEVERAGE, marginQuote, validLeverage }
 import type { RelatedMarket } from "../lib/related-markets";
 
 type Side = "YES" | "NO";
-type Prices = {yes:number|null; no:number|null};
-type Detail = Prices & {books?:Books; feeRate?:number|null; yesBid?:number|null; observed?:number; conditionId?:string; closeAt:string; start:number; end:number; bars: (Prices & {time:number})[]|null};
-const cents = (n?: number|null) => n == null ? "—" : Number((n*100).toFixed(2))+"¢";
-
-async function detail(ticker:string, range?:number):Promise<Detail> {
-  const response = await fetch("/api/market-detail?ticker="+encodeURIComponent(ticker)+(range ? "&range="+range : ""),{cache:"no-store"});
-  const data = await response.json();
-  if (!response.ok || data.result) throw Error(data.error ?? "Market resolved.");
-  return data;
-}
-
-function Chart({data,side,poly}:{data:Detail; side:Side; poly:boolean}) {
-  const label=poly?"price":"ask";
-  const key = side === "YES" ? "yes" : "no";
-  const [hover,setHover] = useState<number>();
-  const points = [...(data.bars ?? []),{...data,time:data.end}].flatMap(b => {
-    const v=b[key];
-    return v===null ? [] : [{time:b.time,v,x:400*(b.time-data.start)/(data.end-data.start)}];
-  });
-  if (points.length<2) return <p className="muted">{data.bars ? "No price history in this period." : "Price history unavailable."}</p>;
-  const values=points.map(p=>p.v);
-  const low=Math.min(...values), high=Math.max(...values);
-  const y=(v:number)=>high===low ? 70 : 126-112*(v-low)/(high-low);
-  const focus=hover===undefined ? points[points.length-1] : points.reduce((a,b)=>Math.abs(a.x-hover)<Math.abs(b.x-hover)?a:b);
-  const line=points.map(p=>p.x+","+y(p.v)).join(" ");
-  const date=(time:number)=>new Date(time*1000).toLocaleString(undefined,{month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"});
-  return <div className="ask-chart" data-side={side}>
-    <div><b>{side} {label} · {cents(focus.v)}</b><small>{date(focus.time)}</small></div>
-    <svg role="img" aria-label={side+" "+label+" history, low "+cents(low)+", high "+cents(high)} viewBox="0 0 400 140"
-      onPointerLeave={()=>setHover(undefined)} onPointerMove={e=>{
-        const box=e.currentTarget.getBoundingClientRect();
-        setHover(400*(e.clientX-box.left)/box.width);
-      }}>
-      <defs><linearGradient id="price-fill" x2="0" y2="1"><stop stopColor="currentColor" stopOpacity=".28"/><stop offset="1" stopColor="currentColor" stopOpacity="0"/></linearGradient></defs>
-      <path d="M0 14H400 M0 70H400 M0 126H400" stroke="#ffffff20" strokeDasharray="4 4"/>
-      <polygon fill="url(#price-fill)" points={points[0].x+",140 "+line+" "+points.at(-1)!.x+",140"}/>
-      <polyline fill="none" stroke="currentColor" strokeWidth="2" points={line}/>
-      <path d={`M${focus.x} 0V140`} stroke="currentColor" strokeOpacity=".45"/>
-      <circle cx={focus.x} cy={y(focus.v)} r="4" fill="currentColor"/>
-    </svg>
-    <div><small>Low {cents(low)}</small><small>High {cents(high)}</small></div>
-    <div><small>{date(data.start)}</small><small>{date(data.end)}</small></div>
-  </div>;
-}
-
 export function OrderTicket({market,side:initial,back,close,fromPortfolio,initialLeverage}:{fromPortfolio?:boolean;initialLeverage?:number;market:RelatedMarket;side:Side;back:()=>void;close:()=>void}) {
   const {address,openWallet,signSmart}=useLending();
   const [funding,setFunding]=useState<BunnyPool>();
@@ -150,19 +107,11 @@ export function OrderTicket({market,side:initial,back,close,fromPortfolio,initia
     <small>{market.ticker} · Closes {new Date(data?.closeAt??market.closeAt).toLocaleString()}</small>
     <div className="ticket-grid">
       <section>
-        <div className="chart-toolbar">
-          <strong>Price history</strong>
-          <div className="ticket-options" role="group" aria-label="Chart period">
-            {[1,7,30].map(d=><button key={d} disabled={pending||done} aria-pressed={range===d}
-              onClick={()=>{
-                setMessage("");
-                if(range===d) reload(v=>v+1);
-                else setRange(d);
-              }}>{d}D</button>)}
-          </div>
-        </div>
-        {data ? <Chart poly={poly} data={data} side={side}/> :
-          <p role="status">{priceFailed?"Prices unavailable. Select a period to retry.":"Checking prices…"}</p>}
+        <PriceHistory data={data} failed={priceFailed} side={side} poly={poly} range={range} disabled={pending||done} change={d=>{
+          setMessage("");
+          if(range===d) reload(v=>v+1);
+          else setRange(d);
+        }}/>
         {poly && book && <section className="pm-depth">
           <strong>{side} order book</strong>
           <small>Top 4 levels · Shares</small>
@@ -215,8 +164,7 @@ export function OrderTicket({market,side:initial,back,close,fromPortfolio,initia
         finally{lock.current=false;setPending(false)}
       }}>
         <fieldset disabled={pending||done}>
-          <div className="ticket-options">{(["YES","NO"] as const).map(s=><button type="button" key={s}
-            data-side={s} aria-pressed={side===s} onClick={()=>{setSide(s);setMessage("")}}>{s} {cents(s==="YES"?data?.yes:data?.no)}</button>)}</div>
+          <TicketSides side={side} yes={cents(data?.yes)} no={cents(data?.no)} change={s=>{setSide(s);setMessage("")}}/>
           <div className="ticket-leverage">
             <label htmlFor={leverageId}>Isolated leverage <strong aria-hidden="true">{leverage}×</strong></label>
             <div className="ticket-leverage-control">
@@ -249,16 +197,7 @@ export function OrderTicket({market,side:initial,back,close,fromPortfolio,initia
               }}><option value="USD">tUSD</option><option>Contracts</option></select>
             </div>
           </div>
-          {!done && <div className="ticket-allocation">
-            <div className="allocation-rail" aria-hidden="true">
-              <i style={{width:percent+"%"}}/>
-              {[0,25,50,75,100].map(pct=><span key={pct} data-filled={pct<=percent}/>)}
-            </div>
-            <input type="range" aria-label="Percentage of maximum order" aria-valuetext={percent+"%"} min="0" max="100"
-              disabled={!max} value={percent} onChange={e=>allocate(Number(e.target.value))}/>
-            <div>{[0,25,50,75,100].map(pct=><button key={pct} type="button" disabled={!max}
-              onClick={()=>allocate(pct)}>{pct}%</button>)}</div>
-          </div>}
+          {!done && <TicketAllocation max={max} percent={percent} allocate={allocate}/>}
           <div className="ticket-row" id="order-preview" aria-live="polite">
             {error ? <span role="alert">{error}</span> : <>
               <strong>{quote?n.toLocaleString("en-US"):"—"} {n===1?"contract":"contracts"} × {cents(fill?.avg??ask)}{poly?" avg":""}</strong>
@@ -273,7 +212,7 @@ export function OrderTicket({market,side:initial,back,close,fromPortfolio,initia
             ["Max loss",quote?debit:null],[leverage>1?"Payout after repayment":"Payout if correct",quote?n*scale-quote.debt:null],["Net profit if correct",quote?n*scale-cost-fee:null]].map(([label,value])=>
               <div key={label}><dt>{label}</dt><dd>{!error&&typeof value==="number"?money(value):"—"}</dd></div>)}</dl>
           <button className="button dark" type="submit" data-side={side} disabled={!data||!quote||cash===undefined||!!error}>
-            {pending?"Processing…":done?"Submitted":data&&!ask?"No ask available":"Open "+side+" · "+(quote&&!error?money(debit):"Devnet tUSD")}</button>
+            {pending?"Processing…":done?"Submitted":data&&!ask?"No ask available":"Open "+side+(quote&&!error?" · "+money(debit):"")}</button>
         </fieldset>
         {receipt && <a href={"https://explorer.solana.com/tx/"+receipt+"?cluster=devnet"} target="_blank" rel="noreferrer">View transaction ↗</a>}
         {message&&<p role="status">{message}</p>}

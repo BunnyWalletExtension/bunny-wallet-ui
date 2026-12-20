@@ -18,7 +18,7 @@ export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const ticker = params.get("ticker") ?? "";
   const range = params.get("range");
-  if (!/^[A-Z0-9][A-Z0-9_.-]{1,180}$/i.test(ticker) || (range && !["1","7","30"].includes(range))) {
+  if (!/^[A-Z0-9][A-Z0-9_.-]{1,180}$/i.test(ticker) || (range && !["1","7","30"].includes(range) && !(range==="all" && /^PM-/i.test(ticker)))) {
     return Response.json({error:"Invalid market."}, {status:400});
   }
   if (/^PM-/i.test(ticker)) {

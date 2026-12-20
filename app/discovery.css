@@ -604,3 +604,10 @@
 .pm-depth > div:first-of-type :is(b,span) {color:#54daa0}
 .pm-depth > div:last-of-type :is(b,span) {color:#ff8fa1}
 .pm-mode {display:block;color:#c3baff;padding-bottom:8px}
+@media (max-width: 1150px) {
+  .site-shell .main-nav:has(a[href="/trader-studio"]) { gap:clamp(8px,1.4vw,16px); }
+  .site-shell .main-nav:has(a[href="/trader-studio"]) svg {display:none}
+}
+@media (max-width: 450px) {
+  .site-shell .main-nav:has(a[href="/trader-studio"]) a {font-size:clamp(11px,3.25vw,14px);white-space:nowrap}
+}

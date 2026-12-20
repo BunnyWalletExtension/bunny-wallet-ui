@@ -1,5 +1,6 @@
 "use client";
 
+import CommunityFeed from "./community-feed";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowUp, Bookmark, Check, Newspaper, Plus, RefreshCw, Rss, X } from "lucide-react";
 import { filterArticles, type Article, type NewsFeed, type NewsView, type Topic } from "../lib/news";
@@ -57,6 +58,7 @@ function NewsCard({ venue, article, index, now, select, activeTopics, activeSour
       </button>
     </header>
     <a className="news-link" title="Read original" href={url} target="_blank" rel="noreferrer">
+      <span className="bw-news-tag"><Newspaper size={13}/> Publisher news</span>
       <h2 id={id}>{title}</h2>
       {summary && <p>{summary}</p>}
       {image && !failed && <img src={image} loading="lazy" alt="" referrerPolicy="no-referrer" onError={() => setFailed(true)} />}
@@ -213,7 +215,7 @@ export function Discover() {
   return <main id="main" className="content-section discovery news-discover">
     <TopicBrowser topics={topics} toggle={selectTopic} reset={() => { setTopics([]); onFilterChange(); }}
       openSources={() => setSourcesOpen(true)} />
-    <section className="feed-stream" aria-label="News feed">
+    <section className="feed-stream" aria-label="Discover feed">
       <h1 className="visually-hidden" id="feed-title">{view} news</h1>
       <div className="feed-bar">
         <div className="feed-tabs" role="group" aria-label="News views">
@@ -240,20 +242,20 @@ export function Discover() {
       {notice && <p role="alert" className="error">{notice}</p>}
       {feed?.stale && <p className="muted">Some sources are showing their last successful update.</p>}
       {loading && !feed && !results.length && <div className="news-skeleton" aria-hidden="true"><i /><i /><i /></div>}
-      <div className="feed-posts">
-        {results.slice(0, limit).map((article, index) => <NewsCard key={article.id} index={index} article={article} now={now}
-          select={() => selectSource(article.publisher)}
-          venue="polymarket" activeTopics={topics} activeSource={sources.includes(article.publisher)}
-          following={journal.publishers.includes(article.publisher)} follow={() => togglePublisher(article.publisher)}
-          saved={!!journal.savedNews[article.id]} save={() => toggleSave(article)} matches={setMatch} />)}
-      </div>
-      {!loading && !results.length && <div className="event-empty">
+      <CommunityFeed view={view} search={search} filtered={!!sources.length} topics={topics} limit={limit}
+        empty={!loading && !results.length && <div className="event-empty">
         <Newspaper size={28} />
         <p>{filtered ? "No stories match these filters." : view === "Saved" ? "Save a story to read it later in this browser."
           : view === "Following" ? "Follow a source to see its stories here." : "No recent stories available."}</p>
         <button className="button outline" onClick={error ? () => refresh() : filtered ? clear : () => setView("Latest")}>
           {error ? "Try again" : filtered ? "Clear filters" : "See latest news"}</button>
-      </div>}
+      </div>}>
+        {results.slice(0, limit).map((article, index) => <NewsCard key={article.id} index={index} article={article} now={now}
+          select={() => selectSource(article.publisher)}
+          venue="polymarket" activeTopics={topics} activeSource={sources.includes(article.publisher)}
+          following={journal.publishers.includes(article.publisher)} follow={() => togglePublisher(article.publisher)}
+          saved={!!journal.savedNews[article.id]} save={() => toggleSave(article)} matches={setMatch} />)}
+      </CommunityFeed>
       {hasMore && <button ref={more} className="feed-end" onClick={() => setLimit(n => n + pageSize)}>Load more</button>}
       {!!results.length && <button className="feed-end" onClick={() => window.scrollTo({ top: 0 })}><ArrowUp size={15} /> Back to top</button>}
     </section>
@@ -264,7 +266,7 @@ export function Discover() {
         </h2>
         {sourceList}
       </div>
-      <p className="demo-note">Checked every 5 minutes. Follows and saved stories stay in this browser.</p>
+      <p className="demo-note">Checked every 5 minutes. Publisher follows and saved news stay in this browser.</p>
     </aside>
     {sourcesOpen && <Modal title="Sources" close={closeSources}>
       <div className="source-picker">

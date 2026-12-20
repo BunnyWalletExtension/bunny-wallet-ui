@@ -3,7 +3,7 @@
 import { createContext, useContext, useState, useEffect, useRef, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowUpRight, Compass, Layers3, Rabbit, Wallet, Vault, Search, X } from "lucide-react";
+import { ArrowUpRight, Compass, ChartNoAxesCombined, Layers3, Rabbit, Wallet, Vault, Search, X } from "lucide-react";
 import { useLending } from "./live-lending";
 
 const FeedContext = createContext({ search: "", setSearch: (_value: string) => {} });
@@ -13,7 +13,7 @@ function FeedSearch() {
   const { search, setSearch } = useFeed();
   const input = useRef<HTMLInputElement>(null);
   const [visible, setVisible] = useState(false);
-  const placeholder = "Search news and sources";
+  const placeholder = "Search news, posts and people";
   const expanded = visible || !!search;
   function open() {
     if (input.current?.offsetWidth) input.current.focus();
@@ -52,7 +52,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
   const [search, setSearch] = useState("");
   const { address, openWallet } = useLending();
   const path = usePathname();
-  const page = path === "/vault" ? "vault" : path === "/app" ? "portfolio" : "discover";
+  const page = path === "/trader-studio" ? "studio" : path === "/vault" ? "vault" : path === "/app" ? "portfolio" : "discover";
   const searchable = path === "/";
   useEffect(() => {
     if (!searchable) setSearch("");
@@ -67,6 +67,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
       <nav className="main-nav" aria-label="Main navigation">
         <Link href="/" aria-current={page === "discover" ? "page" : undefined}><Compass size={16} aria-hidden="true" /> Discover</Link>
         <Link href="/app" aria-current={page === "portfolio" ? "page" : undefined}><Layers3 size={16} aria-hidden="true" /> Portfolio</Link>
+        {process.env.NEXT_PUBLIC_STUDIO === "1" && <Link href="/trader-studio" aria-current={page === "studio" ? "page" : undefined}><ChartNoAxesCombined size={17} aria-hidden="true" /> Trader Studio</Link>}
         <Link href="/vault" aria-current={page === "vault" ? "page" : undefined}><Vault size={17} aria-hidden="true" /> Vault</Link>
       </nav>
       <button type="button" className="button header-action" onClick={openWallet} aria-haspopup="dialog">

@@ -106,3 +106,22 @@ test("Devnet midpoint marks agree for YES and NO and reject crossed books",()=>{
   assert.equal(midpoint(null,.11,"YES"),null);
   assert.equal(risk(10,4430000,.865,true)?.trigger,5094);
 });
+
+test("All starts at the market opening and fetches both tokens beyond 30 days",async t=>{
+  const stamp=Date.now(), opened=Math.floor(stamp/1000)-43*86400;
+  const starts:number[]=[];
+  t.mock.method(globalThis,"fetch",async(url:string)=>{
+    const u=new URL(url), q=u.searchParams;
+    if(u.pathname==="/markets/123")return Response.json({...market,startDate:new Date(opened*1000).toISOString(),endDate:new Date(stamp+86400000).toISOString()});
+    if(u.pathname==="/book")return Response.json({asset_id:q.get("token_id"),market:market.conditionId,timestamp:stamp,
+      asks:[{price:"0.54",size:"12"}],bids:[{price:"0.46",size:"10"}]});
+    const start=Number(q.get("start"));
+    starts.push(start);
+    assert(Number(q.get("end"))-start<=15*86400);
+    return Response.json({data:[{timestamp:start,price:.4}]});
+  });
+  const detail=await (await polyDetail("123","all")).json();
+  assert.equal(detail.start,opened);
+  assert.equal(starts.length,6);
+  assert.deepEqual(detail.bars[0],{time:opened,yes:.4,no:.4});
+});

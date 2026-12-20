@@ -9,14 +9,15 @@ import { Modal } from "./dialogs";
 
 type Side = "YES" | "NO";
 
-type MatchSource = { news: string; event?: never; article?: never } | { news?: never; event: string; article?: string };
+type CommunitySelection = {market:RelatedMarket;side:Side;markets:RelatedMarket[]};
+type MatchSource = {community:CommunitySelection;event?:never;news?:never;article?:never} | { news: string; event?: never; article?: never } | { news?: never; event: string; article?: string };
 
-export function PostMarkets({ event, article, news, selection, text, close }: MatchSource & { selection?: TopicSelection; text: string; close: () => void }) {
+export function PostMarkets({ event, article, news, selection, text, close, community }: MatchSource & { community?:CommunitySelection; selection?: TopicSelection; text: string; close: () => void }) {
   const [result, setResult] = useState<RelatedMarketResults>();
   const [error, setError] = useState("");
-  const [selected, setSelected] = useState<{ market: RelatedMarket; side: Side }>();
+  const [selected, setSelected] = useState<{ market: RelatedMarket; side: Side } | undefined>(community);
   useEffect(() => {
-    if (selection?.venue==="polymarket") return;
+    if (community || selection?.venue==="polymarket") return;
     const request = new AbortController();
     fetch("/api/related-markets", {
       method: "POST", signal: request.signal, headers: { "content-type": "application/json" },
@@ -29,13 +30,22 @@ export function PostMarkets({ event, article, news, selection, text, close }: Ma
       if (!request.signal.aborted) setError(problem instanceof Error ? problem.message : "Could not load related markets.");
     });
     return () => request.abort();
-  }, [event, article, news, text, selection?.venue]);
+  }, [event, article, news, text, selection?.venue, community]);
 
   if (selected) return <Modal key="order" title={selected.market.ticker.startsWith("PM-")?"Polymarket":"Market details"} close={close}>
     <OrderTicket close={close} {...selected} back={() => setSelected(undefined)} />
   </Modal>;
 
   return <Modal key="list" title="Related markets" close={close}>
+    {community && <div className="allocation-list">
+      {community.markets.map(market=><article key={market.ticker} className="related-market">
+        <h3>{market.title}</h3>
+        <p className="muted">{market.ticker} · Closes {new Date(market.closeAt).toLocaleString()}</p>
+        <div className="related-market-actions">
+          {(["YES","NO"] as const).map(side=><button type="button" key={side} className="button outline" onClick={()=>setSelected({market,side})}>{side}</button>)}
+        </div>
+      </article>)}
+    </div>}
     {error && <p className="error" role="alert">{error}</p>}
     {result && (result.markets.length > 0 || ("mode" in result && result.mode === "event")) && <>
       {result.method === "preview" || result.method === "similarity" ? <>

@@ -10,7 +10,10 @@
     "signals:warm": "node scripts/warm-kalshi-signals.mjs",
     "start": "next start",
     "check": "tsc --noEmit",
-    "test": "node --test tests/*.test.ts"
+    "test": "node --test tests/*.test.ts",
+    "test:social": "node scripts/social-check.mjs && node scripts/wallet-session-check.mjs && node scripts/shared-post-db.mjs",
+    "test:post-devnet": "node --env-file=.env.local scripts/studio-post-check.mjs",
+    "test:post-ui": "node scripts/shared-order-ui.cjs"
   },
   "engines": {
     "node": ">=22.18"
@@ -26,6 +29,7 @@
     "fast-xml-parser": "^5.12.1",
     "lucide-react": "1.89.0",
     "next": "16.5.1",
+    "postgres": "^4.3.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
@@ -33,6 +37,7 @@
     "@types/node": "^22.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "playwright": "1.64.0",
     "typescript": "^5.9.0"
   }
 }

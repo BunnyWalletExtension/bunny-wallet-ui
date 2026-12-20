@@ -33,6 +33,16 @@ async function lendingRequest<T>(query = "", init?: RequestInit): Promise<T> {
   return data as T;
 }
 
+// Only remember the wallet adapter name. The wallet must still authorize the account.
+const rememberedWallet = "bw.local.wallet";
+function rememberWallet(wallet?: Wallet) {
+  if (process.env.NEXT_PUBLIC_STUDIO !== "1") return;
+  try {
+    if (wallet) localStorage.setItem(rememberedWallet, wallet.name);
+    else localStorage.removeItem(rememberedWallet);
+  } catch { /* Storage is optional. */ }
+}
+
 function useLendingController() {
   const [choosing, choose] = useState(false);
   const [wallets, setWallets] = useState<readonly Wallet[]>([]);
@@ -61,6 +71,27 @@ function useLendingController() {
   }, []);
 
   useEffect(() => {
+    if (process.env.NEXT_PUBLIC_STUDIO !== "1" || connected || choosing || busy.current) return;
+    let name: string | null;
+    try { name = localStorage.getItem(rememberedWallet); } catch { return; }
+    const wallet = wallets.find((item) => item.name === name);
+    if (!wallet) return;
+    let cancelled = false;
+    async function restore(adapter: Wallet) {
+      try {
+        const { accounts } = await (adapter.features as StandardConnectFeature)[StandardConnect].connect({ silent: true });
+        if (cancelled || busy.current || session.current || localStorage.getItem(rememberedWallet) !== adapter.name) return;
+        const account = accounts.find((item) => item.chains.includes(MAINNET));
+        if (!account) return;
+        session.current = { wallet: adapter, account };
+        setConnected(session.current);
+      } catch { /* Locked or unsupported wallets can still be connected manually. */ }
+    }
+    void restore(wallet);
+    return () => { cancelled = true; };
+  }, [wallets, connected, choosing]);
+
+  useEffect(() => {
     const wallet = connected?.wallet;
     if (!wallet || !(StandardEvents in wallet.features)) return;
     return (wallet.features as StandardEventsFeature)[StandardEvents].on("change", ({ accounts }) => {
@@ -68,6 +99,7 @@ function useLendingController() {
       const account = accounts.find((item) => item.chains.includes(MAINNET));
       if (account?.address === session.current.account.address) return;
       const updated = account ? { wallet, account } : undefined;
+      if (!account) rememberWallet();
       session.current = updated;
       setConnected(updated);
       setWithdraw(undefined);
@@ -118,6 +150,7 @@ function useLendingController() {
       const account = accounts.find((item) => item.chains.includes(MAINNET));
       if (!account) throw new Error("This wallet did not return an account for Solana Mainnet.");
       const updated = { wallet, account };
+      rememberWallet(wallet);
       session.current = updated;
       setConnected(updated);
       setWithdraw(undefined);
@@ -130,6 +163,7 @@ function useLendingController() {
 
   async function disconnect() {
     const wallet = session.current?.wallet;
+    rememberWallet();
     session.current = undefined;
     setConnected(undefined);
     setWithdraw(undefined);
@@ -197,7 +231,7 @@ function useLendingController() {
     } finally { busy.current = false; setWorking(""); }
   }
 
-  async function signSmart(payload: object, endpoint: "/api/smart-wallet" | "/api/bunny-vault" = "/api/smart-wallet") {
+  async function signSmart(payload: object, endpoint: "/api/smart-wallet" | "/api/bunny-vault" | "/api/social" = "/api/smart-wallet") {
     const current = session.current;
     const chain = "solana:devnet";
     if ("expectedOwner" in payload && payload.expectedOwner!==current?.account.address) throw new Error("Wallet changed.");
