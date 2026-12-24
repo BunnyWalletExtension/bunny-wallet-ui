@@ -127,7 +127,7 @@ export function OrderTicket({market,side:initial,back,close,fromPortfolio,initia
         {!usePool && <p role="status">Trading unavailable for this market.</p>}
         {usePool && <div className="demo-deposit">
           {address && vault && <small>Liquidity · {vault.liquid} tUSD · {vault.session?.delegate?"Oracle online":vault.session?"Oracle · "+new Date(vault.session.expires).toLocaleTimeString():"Oracle offline"}</small>}
-          {!address?<button type="button" onClick={()=>{close();openWallet()}}>Connect wallet</button>:
+          {!address?<button type="button" onClick={()=>{close();openWallet()}}>Connect Phantom</button>:
             <Link onClick={close} href={cash||vaultError?"/app":"/app?fund=deposit"}>{vaultError?"Check balance ↗":cash?"Portfolio ↗":"Deposit tUSD ↗"}</Link>}
         </div>}
         {usePool && !!address && <form onSubmit={async e=>{

@@ -213,6 +213,16 @@ export async function simulate(
           check(rows.length,"Lead unavailable.");
           break;
         }
+        case "stopCopyTrader": {
+          const creator = field(b.id, 60);
+          await q`delete from studio_copy_plans where follower=${u} and creator=${creator}`;
+          await q`with stopped as (
+            update subscriptions set mode='stopped'
+            where follower=${u} and creator=${creator} and mode<>'stopped' returning id
+          ) update copy_attempts set status='declined'
+          where status='pending' and subscription_id in (select id from stopped)`;
+          break;
+        }
         case "stopStudioCopy":
           await q`delete from studio_copy_plans where follower=${u} and creator=${id}`;
           break;

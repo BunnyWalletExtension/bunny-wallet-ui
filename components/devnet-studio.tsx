@@ -6,6 +6,8 @@ import { MarketChart } from "./ticket-chart";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { ArrowUpRight, RefreshCw } from "lucide-react";
 import { useLending } from "./live-lending";
+import type { CommunityData } from "./community-feed";
+import { StudioFollowing } from "./studio-following";
 import { LeadChart } from "./lead-chart";
 import { closePlan, profitShare } from "../lib/studio-share";
 import type { studioData } from "../lib/studio-chain";
@@ -43,6 +45,8 @@ async function request(address: string, action: string, signature?: string) {
 }
 export function DevnetStudio({
   profileButton,
+  community,
+  stopCopy,
   leaveLead,
   findTraders,
   changingCopy,
@@ -55,6 +59,8 @@ export function DevnetStudio({
   isLead: boolean;
   register: () => void;
   profileButton: React.ReactNode;
+  community: CommunityData;
+  stopCopy: (creator: string) => Promise<void>;
   leaveLead: () => Promise<void>;
   findTraders: () => void;
   changingCopy: boolean;
@@ -246,6 +252,12 @@ export function DevnetStudio({
   }
   const rows = data?.positions ?? [];
   const { mine, active, copies, tabs } = copyTabs(rows, address, isLead);
+  const subscriptions = community.subscriptions.filter((sub) => sub.mode !== "stopped");
+  const following = new Set([
+    ...community.studioPlans.map((plan) => plan.creator),
+    ...subscriptions.map((sub) => sub.creator),
+  ]);
+  const openCopies = active.filter((p) => p.copied);
   const tab = tabs[selected] ? selected : Object.keys(tabs)[0];
   const shown = tabs[tab];
   const m = data?.markets.find((m) => m.id === id) ?? data?.markets[0];
@@ -301,7 +313,7 @@ export function DevnetStudio({
           ) : (
             <>
               <button className="primary" onClick={findTraders} disabled={busy || !!review}>Copy trade</button>
-              <button onClick={register} disabled={busy || !!review || !!active.some((p) => p.copied) || !!data?.plans.length}>
+              <button onClick={register} disabled={busy || !!review || changingCopy || !data || !!pending || openCopies.length > 0 || following.size > 0}>
                 Register as lead
               </button>
             </>
@@ -309,6 +321,22 @@ export function DevnetStudio({
         </div>
       </header>
       <small>1× · Test tUSD · Local market quotes · Wallet approval per transaction</small>
+      {!isLead && (
+        <StudioFollowing
+          community={community}
+          following={following}
+          openCopies={openCopies}
+          disabled={changingCopy || busy || !!review}
+          stop={async (creator) => {
+            await stopCopy(creator);
+            void load();
+          }}
+          reviewPositions={() => {
+            view("Copied positions");
+            requestAnimationFrame(() => document.getElementById("position-" + openCopies[0].position)?.focus());
+          }}
+        />
+      )}
       {copyError && <p role="alert">{copyError}</p>}
       {(error || actionError) && <p role="alert">{error || actionError}</p>}
       {progress && (
@@ -348,14 +376,11 @@ export function DevnetStudio({
               <b>{active.length}</b>
             </div>
             <div>
-              <span>{isLead ? "Active copiers" : "Leads copied"}</span>
+              <span>{isLead ? "Active copiers" : "Currently copying"}</span>
               <b>
                 {isLead
                   ? (data.traders.find((t) => t.address === address)?.copiers ?? 0)
-                  : new Set([
-                      ...active.map((p) => p.leader).filter(Boolean),
-                      ...data.plans.map((p) => p.lead),
-                    ]).size}
+                  : following.size}
               </b>
             </div>
             <div>

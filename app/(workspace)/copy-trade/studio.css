@@ -310,3 +310,60 @@
 .bs.dn .close-review .row > div {flex:1 1 230px}
 .bs.dn .close-review small {display:block}
 .bs.dn .close-review .row {padding:8px 0;border-top:1px solid var(--line)}
+
+.bs.dn .dn-following {
+  margin: 20px 0;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--panel);
+  padding: 0 clamp(14px, 2vw, 22px);
+}
+.bs.dn button.following-toggle {
+  width: 100%;
+  justify-content: flex-start;
+  background: transparent;
+  padding: 15px 0;
+  gap: 10px;
+  font-size: 16px;
+}
+.following-toggle svg:first-child,
+.bs.dn .following-help button {color: var(--accent)}
+.following-toggle span {
+  background: #c0ff7720;
+  color: var(--accent);
+  padding: 2px 9px;
+  font-size: 13px;
+  border-radius: 20px;
+}
+.following-toggle svg:last-child {margin-left: auto}
+.following-toggle[aria-expanded="true"] svg:last-child {transform: rotate(180deg)}
+.dn-following article, .following-help, .following-info, .following-confirm {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.dn-following article, .following-help, .following-confirm {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.dn-following article, .following-help {
+  border-top: 1px solid var(--line);
+  padding: 15px 0;
+}
+.following-info .avatar {flex-shrink: 0; object-fit: cover}
+.bs.dn .following-info small {margin: 3px 0 0; font-size: 13px}
+.following-confirm {
+  width: 100%;
+  padding: 14px;
+  background: #ffffff06;
+  border-radius: 12px;
+}
+.following-confirm p {flex: 1 1 300px; margin: 0}
+.following-help, #following-list > p {font-size: 13px; color: #bec2cf}
+#following-list > p {margin: 0 0 16px}
+.bs.dn .following-help button {min-height: 28px}
+@media (max-width: 560px) {
+  .dn-following article > button, .following-confirm .line {width: 100%}
+  .following-confirm button {flex: 1 1 auto}
+}

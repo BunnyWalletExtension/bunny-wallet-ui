@@ -87,7 +87,7 @@ export function PositionAction({position,action,close,owner}:{position:Portfolio
       {signature?<a className="button outline" href={"https://explorer.solana.com/tx/"+signature+"?cluster=devnet"} target="_blank" rel="noreferrer">View transaction ↗</a>:
         <div className="position-actions">
           <button className="button outline" disabled={busy} onClick={close}>Cancel</button>
-          {!address ? <button className="button dark" onClick={()=>{close();openWallet()}}>Connect wallet</button> :
+          {!address ? <button className="button dark" onClick={()=>{close();openWallet()}}>Connect Phantom</button> :
             problem || (quote && now>=quote.expires) ? <button className="button dark" disabled={busy} onClick={()=>reload(n=>n+1)}>Refresh quote</button> :
             <button className="button dark" disabled={!quote||busy} onClick={submit}>{busy?"Confirming…":"Confirm in wallet"}</button>}
         </div>}

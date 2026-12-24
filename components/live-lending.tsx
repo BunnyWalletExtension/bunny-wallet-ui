@@ -2,10 +2,7 @@
 
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowDownToLine, ArrowUpRight, RefreshCw } from "lucide-react";
-import { getWallets } from "@wallet-standard/app";
-import { StandardConnect, StandardDisconnect, StandardEvents, type StandardConnectFeature,
-  type StandardDisconnectFeature, type StandardEventsFeature } from "@wallet-standard/features";
-import { SolanaSignAndSendTransaction, type SolanaSignAndSendTransactionFeature } from "@solana/wallet-standard-features";
+import { phantom, transactionSigner, watchPhantomVersions, type Connected } from "./phantom";
 import bs58 from "bs58";
 import { decimalUsdc, depositLender, lenders, providers, usdcUnits, vaultDeposit, type IdlePlan,
   type Lender, type LiveLending as Snapshot } from "../lib/lending";
@@ -13,9 +10,6 @@ import { Modal } from "./dialogs";
 import { SmartWalletCard } from "./smart-wallet";
 import type { SmartWalletSnapshot } from "../lib/smart-wallet";
 
-type Wallet = ReturnType<ReturnType<typeof getWallets>["get"]>[number];
-type Account = Wallet["accounts"][number];
-type Connected = { wallet: Wallet; account: Account };
 type Review = { lender: Lender; amount: string | null; address: string };
 type Receipt = { signature: string; state: "pending" | "confirmed" | "failed" };
 const MAINNET = "solana:mainnet";
@@ -33,19 +27,16 @@ async function lendingRequest<T>(query = "", init?: RequestInit): Promise<T> {
   return data as T;
 }
 
-// Only remember the wallet adapter name. The wallet must still authorize the account.
-const rememberedWallet = "bw.local.wallet";
-function rememberWallet(wallet?: Wallet) {
-  if (process.env.NEXT_PUBLIC_STUDIO !== "1") return;
-  try {
-    if (wallet) localStorage.setItem(rememberedWallet, wallet.name);
-    else localStorage.removeItem(rememberedWallet);
-  } catch { /* Storage is optional. */ }
+// An explicit disconnect must survive reload even if Phantom keeps the site trusted.
+const disconnected = "bw.phantom.disconnected";
+function optedOut() {
+  try { return localStorage.getItem(disconnected) === "1"; } catch { return false; }
 }
 
 function useLendingController() {
   const [choosing, choose] = useState(false);
-  const [wallets, setWallets] = useState<readonly Wallet[]>([]);
+  const generation = useRef(0);
+  const paused = useRef(false);
   const [connected, setConnected] = useState<Connected>();
   const session = useRef<Connected>(undefined);
   const busy = useRef(false);
@@ -58,54 +49,64 @@ function useLendingController() {
   const [error, setError] = useState("");
   const [walletError, setWalletError] = useState("");
   const [lookupError, setLookupError] = useState(false);
-  const address = connected?.account.address ?? "";
+  const address = connected?.address ?? "";
+
+  function updateWallet(next?: Connected) {
+    generation.current++;
+    session.current = next;
+    setConnected(next);
+    setWithdraw(undefined);
+    setError("");
+    choose(false);
+  }
 
   useEffect(() => {
-    const registry = getWallets();
-    const update = () => setWallets(registry.get().filter((wallet) => wallet.chains.includes(MAINNET) &&
-      StandardConnect in wallet.features && SolanaSignAndSendTransaction in wallet.features));
-    const offRegister = registry.on("register", update);
-    const offUnregister = registry.on("unregister", update);
-    update();
-    return () => { offRegister(); offUnregister(); };
+    let restoring = false;
+    let cancelled = false;
+    async function restore() {
+      const provider = phantom();
+      if (!provider || restoring || busy.current || session.current || paused.current || optedOut()) return;
+      const id = generation.current;
+      restoring = true;
+      try {
+        const { publicKey } = await provider.connect({ onlyIfTrusted: true });
+        if (cancelled || id !== generation.current || optedOut() || provider !== phantom()) return;
+        if (provider.publicKey?.toString() === publicKey.toString()) updateWallet({ provider, address: publicKey.toString() });
+      } catch { /* No permission or locked. Only a user click can request access. */ }
+      finally { restoring = false; }
+    }
+    const retry = () => {
+      if (document.visibilityState === "visible") void restore();
+    };
+    void restore();
+    window.addEventListener("load", retry);
+    window.addEventListener("focus", retry);
+    document.addEventListener("visibilitychange", retry);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("load", retry);
+      window.removeEventListener("focus", retry);
+      document.removeEventListener("visibilitychange", retry);
+    };
   }, []);
 
   useEffect(() => {
-    if (process.env.NEXT_PUBLIC_STUDIO !== "1" || connected || choosing || busy.current) return;
-    let name: string | null;
-    try { name = localStorage.getItem(rememberedWallet); } catch { return; }
-    const wallet = wallets.find((item) => item.name === name);
-    if (!wallet) return;
-    let cancelled = false;
-    async function restore(adapter: Wallet) {
-      try {
-        const { accounts } = await (adapter.features as StandardConnectFeature)[StandardConnect].connect({ silent: true });
-        if (cancelled || busy.current || session.current || localStorage.getItem(rememberedWallet) !== adapter.name) return;
-        const account = accounts.find((item) => item.chains.includes(MAINNET));
-        if (!account) return;
-        session.current = { wallet: adapter, account };
-        setConnected(session.current);
-      } catch { /* Locked or unsupported wallets can still be connected manually. */ }
-    }
-    void restore(wallet);
-    return () => { cancelled = true; };
-  }, [wallets, connected, choosing]);
-
-  useEffect(() => {
-    const wallet = connected?.wallet;
-    if (!wallet || !(StandardEvents in wallet.features)) return;
-    return (wallet.features as StandardEventsFeature)[StandardEvents].on("change", ({ accounts }) => {
-      if (!accounts || session.current?.wallet !== wallet) return;
-      const account = accounts.find((item) => item.chains.includes(MAINNET));
-      if (account?.address === session.current.account.address) return;
-      const updated = account ? { wallet, account } : undefined;
-      if (!account) rememberWallet();
-      session.current = updated;
-      setConnected(updated);
-      setWithdraw(undefined);
-      setError("");
-    });
-  }, [connected?.wallet]);
+    const provider = connected?.provider;
+    if (!provider) return;
+    const changed = (key?: { toString(): string } | null) => {
+      if (session.current?.provider !== provider) return;
+      const address = key?.toString();
+      if (address === session.current.address) return;
+      updateWallet(address ? { provider, address } : undefined);
+    };
+    const clear = () => changed(null);
+    provider.on("accountChanged", changed);
+    provider.on("disconnect", clear);
+    return () => {
+      provider.removeListener("accountChanged", changed);
+      provider.removeListener("disconnect", clear);
+    };
+  }, [connected?.provider]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -140,44 +141,45 @@ function useLendingController() {
     return () => { controller.abort(); window.clearInterval(interval); window.clearTimeout(stop); };
   }, [receipt]);
 
-  async function connect(wallet: Wallet) {
+  async function connect() {
     if (busy.current) return;
+    const provider = phantom();
+    if (!provider) {
+      setWalletError("Install or enable Phantom to connect.");
+      choose(true);
+      return;
+    }
+    const id = ++generation.current;
     busy.current = true;
-    setWorking(`Connecting to ${wallet.name}…`);
+    setWorking("Connecting to Phantom…");
     setWalletError("");
     try {
-      const { accounts } = await (wallet.features as StandardConnectFeature)[StandardConnect].connect();
-      const account = accounts.find((item) => item.chains.includes(MAINNET));
-      if (!account) throw new Error("This wallet did not return an account for Solana Mainnet.");
-      const updated = { wallet, account };
-      rememberWallet(wallet);
-      session.current = updated;
-      setConnected(updated);
-      setWithdraw(undefined);
-      setError("");
-      choose(false);
+      const { publicKey } = await provider.connect();
+      if (id !== generation.current || provider !== phantom()) return;
+      if (provider.publicKey?.toString() !== publicKey.toString()) throw Error("Phantom account changed.");
+      paused.current = false;
+      try { localStorage.removeItem(disconnected); } catch { /* Optional storage. */ }
+      updateWallet({ provider, address: publicKey.toString() });
     } catch (problem) {
-      setWalletError(problem instanceof Error ? problem.message : "Could not connect this wallet.");
+      setWalletError(problem instanceof Error ? problem.message : "Could not connect to Phantom.");
+      choose(true);
     } finally { busy.current = false; setWorking(""); }
   }
 
   async function disconnect() {
-    const wallet = session.current?.wallet;
-    rememberWallet();
-    session.current = undefined;
-    setConnected(undefined);
-    setWithdraw(undefined);
-    setError("");
-    choose(false);
-    try { await (wallet?.features as Partial<StandardDisconnectFeature> | undefined)?.[StandardDisconnect]?.disconnect(); }
+    const provider = session.current?.provider;
+    paused.current = true;
+    try { localStorage.setItem(disconnected, "1"); } catch { /* Optional storage. */ }
+    updateWallet();
+    try { await provider?.disconnect(); }
     catch { /* The application session is already disconnected. */ }
   }
 
   const available = snapshot?.wallet === address ? snapshot?.available : undefined;
   const positions = snapshot?.wallet === address ? snapshot?.positions : undefined;
-  const features = connected?.wallet.features as Partial<SolanaSignAndSendTransactionFeature> | undefined;
-  const versions = features?.[SolanaSignAndSendTransaction]?.supportedTransactionVersions ?? [];
-  const supportsKamino = versions.includes(lenders[depositLender].version);
+  const [versions, setVersions] = useState<readonly ("legacy" | number)[]>([]);
+  useEffect(() => watchPhantomVersions(setVersions), []);
+  const supportsKamino = !!connected && versions.includes(lenders[depositLender].version);
   const venues = supportsKamino ? [depositLender] : [];
   const pending = receipt?.state === "pending";
 
@@ -196,7 +198,7 @@ function useLendingController() {
 
   async function sign(proposal: Review, action: "withdraw" | "lend-idle", idle?: Extract<IdlePlan, { state: "ready" }>) {
     const current = session.current;
-    if (busy.current || pending || !current || current.account.address !== proposal.address) return;
+    if (busy.current || pending || !current || current.address !== proposal.address) return;
     const perform = async () => {
       const { transaction, version } = await lendingRequest<{ transaction: string; version: "legacy" | 0 }>("", {
         method: "POST", headers: { "content-type": "application/json" },
@@ -204,11 +206,11 @@ function useLendingController() {
           ...(idle && { reserve: idle.reserve, venues }) }),
       });
       if (session.current !== current) throw new Error("Your connected wallet changed. Review the transaction again.");
-      const signer = (current.wallet.features as SolanaSignAndSendTransactionFeature)[SolanaSignAndSendTransaction];
+      const { signer, account } = transactionSigner(current, MAINNET);
       if (!signer?.supportedTransactionVersions.includes(version)) throw new Error("This wallet cannot sign the transaction version returned by the protocol.");
-      setWorking(`Approve in ${current.wallet.name}…`);
+      setWorking("Approve in Phantom…");
       const [output] = await signer.signAndSendTransaction({
-        account: current.account, chain: MAINNET, transaction: Uint8Array.from(atob(transaction), (character) => character.charCodeAt(0)),
+        account, chain: MAINNET, transaction: Uint8Array.from(atob(transaction), (character) => character.charCodeAt(0)),
         options: { preflightCommitment: "confirmed", skipPreflight: false },
       });
       setReceipt({ signature: bs58.encode(output.signature), state: "pending" });
@@ -234,19 +236,19 @@ function useLendingController() {
   async function signSmart(payload: object, endpoint: "/api/smart-wallet" | "/api/bunny-vault" | "/api/social" = "/api/smart-wallet") {
     const current = session.current;
     const chain = "solana:devnet";
-    if ("expectedOwner" in payload && payload.expectedOwner!==current?.account.address) throw new Error("Wallet changed.");
-    if (!current?.account.chains.includes(chain)) throw new Error("Enable Solana Devnet in your connected wallet.");
+    if ("expectedOwner" in payload && payload.expectedOwner!==current?.address) throw new Error("Wallet changed.");
+    if (!current) throw new Error("Connect Phantom first.");
     if (busy.current) throw new Error("Finish the current wallet request first.");
     busy.current = true;
     try {
       const response = await fetch(endpoint, { method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ ...payload, wallet: current.account.address }) });
+        body: JSON.stringify({ ...payload, wallet: current.address }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error);
       if (session.current !== current) throw new Error("Your connected wallet changed.");
-      const signer = (current.wallet.features as SolanaSignAndSendTransactionFeature)[SolanaSignAndSendTransaction];
+      const { signer, account } = transactionSigner(current, chain);
       if (!signer?.supportedTransactionVersions.includes("legacy")) throw new Error("This wallet cannot sign the Devnet transaction.");
-      const [output] = await signer.signAndSendTransaction({ account: current.account, chain,
+      const [output] = await signer.signAndSendTransaction({ account, chain,
         transaction: Uint8Array.from(atob(data.transaction), (character) => character.charCodeAt(0)),
         options: { preflightCommitment: "confirmed", skipPreflight: false },
       });
@@ -256,6 +258,7 @@ function useLendingController() {
 
   const rates = snapshot?.rates;
   function openWallet() {
+    if (!session.current) return void connect();
     setWalletError("");
     choose(true);
   }
@@ -271,7 +274,7 @@ function useLendingController() {
   }
 
   return {
-    address, connected, openWallet, closeWallet, connect, disconnect, choosing, wallets, walletError,
+    address, connected, openWallet, closeWallet, connect, disconnect, choosing, walletError,
     available, positions, rates, working, pending, error, receipt, lookupError, supportsKamino,
     withdraw, setWithdraw, withdrawAmount, setWithdrawAmount, openWithdrawal, submitWithdrawal, signSmart,
     refreshRates: () => refresh((previous) => previous + 1),
@@ -300,17 +303,15 @@ export function useLending() {
 
 export function LendingProvider({ children }: { children: ReactNode }) {
   const lending = useLendingController();
-  const { choosing, closeWallet, wallets, working, connect, walletError } = lending;
+  const { choosing, closeWallet, working, connect, walletError } = lending;
   return <LendingContext.Provider value={lending}>
     {children}
     {choosing && lending.address ? <Modal title="Wallet" close={closeWallet}>
       <p className="modal-intro" style={{overflowWrap:"anywhere"}}>{lending.address}</p>
       <button type="button" className="button outline" disabled={!!working} onClick={()=>void lending.disconnect()}>Disconnect wallet</button>
-    </Modal> : choosing && <Modal title="Connect a Solana wallet" close={closeWallet}>
-      {wallets.length ? <div className="lending-wallet-list">{wallets.map((wallet, index) => <button
-        type="button" className="button outline" key={`${wallet.name}-${index}`} disabled={Boolean(working)}
-        onClick={() => void connect(wallet)}>{wallet.name}<ArrowUpRight size={16} /></button>)}</div> :
-        <p className="modal-intro">Enable a Wallet Standard compatible Solana wallet in your browser.</p>}
+    </Modal> : choosing && <Modal title="Connect Phantom" close={closeWallet}>
+      <button type="button" className="button outline" disabled={!!working} onClick={() => void connect()}>Retry</button>
+      <a href="https://phantom.com/download" target="_blank" rel="noopener noreferrer">Download Phantom</a>
       {working && <p role="status">{working}</p>}
       {walletError && <p role="alert" className="error">{walletError}</p>}
     </Modal>}

@@ -1,6 +1,5 @@
 "use client";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { SolanaSignMessage, type SolanaSignMessageFeature } from "@solana/wallet-standard-features";
 import bs58 from "bs58";
 import { useLending } from "./live-lending";
 
@@ -17,8 +16,14 @@ async function request(body: Record<string, string | boolean>) {
   if (!response.ok) throw Error(data.error || "Verification failed");
   return data;
 }
+function notifySessionChange(address: string) {
+  try {
+    // Only a signal. Other tabs must validate their own cookie with the server.
+    localStorage.setItem("bw.sessionChanged", address + ":" + Date.now());
+  } catch { /* Focus checks still work without storage. */ }
+}
 function revoke(address: string) {
-  void request({ action: "logout", address }).catch(() => {});
+  void request({ action: "logout", address }).then(() => notifySessionChange(address)).catch(() => {});
 }
 function useSession() {
   const { connected, address, openWallet } = useLending();
@@ -28,9 +33,23 @@ function useSession() {
   const [checked, setChecked] = useState("");
   const attempt = useRef(0);
   const previous = useRef("");
+  const signing = useRef(false);
+  // Reuse the current session object when possible so a focus check cannot
+  // invalidate the feed's reference to the active session.
+  async function resume(address: string, n: number) {
+    const result = await request({ action: "resume", address });
+    if (n !== attempt.current) return;
+    setActive((current) => {
+      if (!result) return undefined;
+      if (current?.address === address && current.expires === result.expires) return current;
+      return { address, expires: result.expires };
+    });
+    fail("");
+    return !!result;
+  }
   useEffect(() => {
     if (process.env.NEXT_PUBLIC_STUDIO !== "1") return;
-    const n = ++attempt.current;
+    attempt.current++;
     // Component unmounts and reloads are not wallet disconnects.
     let last = previous.current;
     try {
@@ -47,20 +66,37 @@ function useSession() {
     setChecked("");
     fail("");
     wait(false);
-    if (address) {
-      void request({ action: "resume", address })
-        .then((result) => {
-          if (n === attempt.current && result) setActive({ address, expires: result.expires });
-        })
-        .catch(() => {
-          if (n === attempt.current) fail("Could not check your session. Try again.");
-        })
-        .finally(() => {
-          if (n === attempt.current) setChecked(address);
-        });
+    signing.current = false;
+    if (!address) return;
+    let checking = false;
+    async function check() {
+      if (checking || signing.current) return;
+      checking = true;
+      const id = ++attempt.current;
+      try {
+        await resume(address, id);
+      } catch {
+        if (id === attempt.current) fail("Could not check your session. Try again.");
+      } finally {
+        checking = false;
+        if (id === attempt.current) setChecked(address);
+      }
     }
+    const retry = () => {
+      if (document.visibilityState === "visible") void check();
+    };
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === "bw.sessionChanged" && event.newValue?.startsWith(address + ":")) void check();
+    };
+    void check();
+    window.addEventListener("storage", onStorage);
+    window.addEventListener("focus", retry);
+    document.addEventListener("visibilitychange", retry);
     return () => {
       attempt.current++;
+      window.removeEventListener("storage", onStorage);
+      window.removeEventListener("focus", retry);
+      document.removeEventListener("visibilitychange", retry);
     };
   }, [address]);
   useEffect(() => {
@@ -68,21 +104,22 @@ function useSession() {
     const timer = setTimeout(() => setActive(undefined), Math.max(0, active.expires - Date.now()));
     return () => clearTimeout(timer);
   }, [active]);
-  async function login() {
+  async function login(onReady?: () => void) {
     if (!connected) return openWallet();
-    if (pending || checked !== address) return;
+    if (signing.current || checked !== address) return;
+    signing.current = true;
     const n = ++attempt.current;
     fail("");
     wait(true);
     try {
-      const signer = (connected.wallet.features as Partial<SolanaSignMessageFeature>)[SolanaSignMessage];
-      if (!signer) throw Error("Your wallet must support Sign Message.");
+      // Another tab may have signed in since our last check.
+      const restored = await resume(address, n);
+      if (n !== attempt.current) return;
+      if (restored) return onReady?.();
       const { nonce, message } = await request({ action: "challenge", address });
       if (n !== attempt.current) return;
-      const [proof] = await signer.signMessage({
-        account: connected.account,
-        message: new TextEncoder().encode(message),
-      });
+      if (connected.provider.publicKey?.toString() !== address) throw Error("Phantom account changed.");
+      const proof = await connected.provider.signMessage(new TextEncoder().encode(message), "utf8");
       if (n !== attempt.current) return;
       const { expires } = await request({
         browser: true,
@@ -92,12 +129,18 @@ function useSession() {
         signature: bs58.encode(proof.signature),
       });
       const session = { address, expires };
-      if (n === attempt.current) setActive(session);
-      else revoke(address);
+      if (n === attempt.current) {
+        setActive(session);
+        notifySessionChange(address);
+        onReady?.();
+      } else if (previous.current !== address) revoke(address);
     } catch (e) {
       if (n === attempt.current) fail(e instanceof Error ? e.message : "Sign-in was cancelled.");
     } finally {
-      if (n === attempt.current) wait(false);
+      if (n === attempt.current) {
+        signing.current = false;
+        wait(false);
+      }
     }
   }
   const session = active && active.address === address && active.expires > Date.now() ? active : undefined;
@@ -108,7 +151,10 @@ function useSession() {
     pending,
     restoring: checked !== address,
     error,
-    expire: (expired: Session) => setActive((s) => (s === expired ? undefined : s)),
+    recheck: async () => {
+      if (!session || previous.current !== address || signing.current) return false;
+      return resume(address, ++attempt.current);
+    },
   };
 }
 const Context = createContext<ReturnType<typeof useSession> | null>(null);

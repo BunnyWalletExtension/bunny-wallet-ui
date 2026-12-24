@@ -164,7 +164,11 @@ try {
   assert.equal(follower.studioPlans[0].creator,"linh");
   assert.equal(follower.isLead,false);
   await assert.rejects(run("an","registerLead",{confirm:true}),/Stop active/);
-  await run("an","stopStudioCopy",{id:"linh"});
+  await run("minh","stopCopyTrader",{id:"linh"});
+  assert.equal((await run("an")).studioPlans.length,1);
+  const afterStop = await run("an","stopCopyTrader",{id:"linh"});
+  assert.equal(afterStop.studioPlans.length,0);
+  assert.equal((await db`select from studio_tickets where kind='close'`).length,1);
   const rejoined=await run("an","registerLead",{confirm:true});
   assert.equal(rejoined.isLead,true);
   assert.equal(rejoined.strategies.filter(s=>s.creator==="an").length,1);

@@ -19,8 +19,8 @@ export function Portfolio() {
   if(!address)return <main id="main" className="portfolio-view">
     <div className="portfolio-heading"><h1>Portfolio</h1><NetworkPicker/></div>
     <section className="trade-panel empty-portfolio">
-      <p>Connect your wallet to view your positions and P&amp;L.</p>
-      <button type="button" className="button dark" onClick={openWallet}>Connect wallet</button>
+      <p>Connect Phantom to view your positions and P&amp;L.</p>
+      <button type="button" className="button dark" onClick={openWallet}>Connect Phantom</button>
     </section>
   </main>;
   return <WalletPortfolio key={address} wallet={address}/>;

@@ -163,7 +163,7 @@ export function PoolView({asset,select,transfer}:{transfer?:"deposit"|"withdraw"
             <button className="button dark" disabled={!valid || busy || review !== pool?.pool} onClick={()=>confirm()}>Confirm in wallet</button>
           </div>
         </> : <button className="button dark" disabled={busy || !pool || (!!address && !valid)}
-          onClick={() => address ? setReview(pool?.pool) : openWallet()}>{address ? "Review " + action : "Connect wallet"}</button>}
+          onClick={() => address ? setReview(pool?.pool) : openWallet()}>{address ? "Review " + action : "Connect Phantom"}</button>}
         {(receipt||signature) && <a className="pool-explorer" target="_blank" rel="noreferrer"
           href={"https://explorer.solana.com/tx/"+(signature||receipt)+"?cluster=devnet"}>View transaction ↗</a>}
         {status && <p role="status">{status}</p>}

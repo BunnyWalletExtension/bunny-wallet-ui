@@ -183,7 +183,8 @@ try {
   assert.equal(+(await roundTrip(40, 20)).gross, 0);
   assert.equal(+(await roundTrip(25, 45)).gross, 0);
   assert.equal(+(await roundTrip(25, 35)).gross, 100);
-  const stopped = await run("an", "stop", { id: sid });
+  const stopped = await run("an", "stopCopyTrader", { id: "linh" });
+  assert.equal(stopped.subscriptions.find((s) => s.id === sid).mode, "stopped");
   assert.equal(+stopped.subscriptions[0].gross, 10100);
   const final = await run("an", "withdraw", { id: sid, gross: 10100, leadFee: 10, previous: 200 });
   assert.equal(final.cash, follower.cash + 10000 + 270);

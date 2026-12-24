@@ -94,6 +94,7 @@ type Data = {
     paid_ms: string;
   }[];
   subscriptions: {
+    creator: string;
     gross: string;
     profit: string;
     lead_fee: string;
@@ -232,18 +233,28 @@ export function TraderStudio() {
   );
 }
 function LocalFeed(props: FeedProps) {
-  const { session, address, login, pending, restoring, error, expire } = useWalletSession();
+  const { session, address, login, pending, restoring, error, recheck } = useWalletSession();
+  const [composeFor, compose] = useState("");
   if (session)
-    return <SignedFeed key={session.address} {...props} auth={session} expire={() => expire(session)} />;
+    return (
+      <SignedFeed
+        key={session.address}
+        {...props}
+        auth={session}
+        recheck={recheck}
+        startPost={composeFor === session.address}
+        onStarted={() => compose("")}
+      />
+    );
   const connect = (
-    <button className="button dark" disabled={pending || restoring} onClick={login}>
+    <button className="button dark" disabled={pending || restoring} onClick={() => login()}>
       {restoring
         ? "Checking session…"
         : pending
           ? "Check wallet…"
           : address
-            ? "Verify wallet"
-            : "Connect wallet"}
+            ? "Open Copy Trade"
+            : "Connect Phantom"}
     </button>
   );
   return props.studioPage ? (
@@ -251,7 +262,7 @@ function LocalFeed(props: FeedProps) {
       <h1>Copy Trade</h1>
       <section className="studio-locked">
         <Layers3 size={36} aria-hidden="true" />
-        <h2>{restoring ? "Checking session…" : address ? "Verify your wallet" : "Connect your wallet"}</h2>
+        <h2>{restoring ? "Checking session…" : address ? "Sign in to Copy Trade" : "Connect Phantom"}</h2>
         <p>
           {restoring
             ? ""
@@ -269,21 +280,28 @@ function LocalFeed(props: FeedProps) {
     </div>
   ) : (
     <div className="feed-posts">
-      <div className="bs toolbar">
-        <div className="row">
-          <span>{address ? "Verify to post and trade" : "Connect to post and trade"}</span>
-          {connect}
+      {address && (
+        <div className="bs toolbar">
+          <div className="row">
+            <span>Share a prediction…</span>
+            <button className="primary" disabled={pending || restoring}
+              onClick={() => login(() => compose(address))}>
+              <Plus size={17} /> {pending ? "Check wallet…" : "Post"}
+            </button>
+          </div>
+          {error && <p role="alert">{error}</p>}
         </div>
-        {error && <p role="alert">{error}</p>}
-      </div>
+      )}
       {props.children}
       {props.empty}
     </div>
   );
 }
 function SignedFeed({
+  startPost,
+  onStarted,
   auth,
-  expire,
+  recheck,
   studioPage,
   children,
   empty,
@@ -292,7 +310,7 @@ function SignedFeed({
   filtered,
   topics,
   limit,
-}: FeedProps & { auth: { address: string }; expire: () => void }) {
+}: FeedProps & { startPost: boolean; onStarted: () => void; auth: { address: string }; recheck: () => Promise<boolean | undefined> }) {
   const [data, set] = useState<Data>(),
     [busy, wait] = useState(false),
     [error, fail] = useState("");
@@ -346,17 +364,21 @@ function SignedFeed({
       fail("");
     }
     try {
-      const res = await fetch("/api/social", {
+      const send = () => fetch("/api/social", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...fields, action, address: auth.address, token: crypto.randomUUID() }),
       });
-      const d = await res.json();
+      let res = await send();
       if (n !== serial.current) return;
       if (res.status === 401) {
-        expire();
-        return;
+        const valid = await recheck();
+        if (!valid || n !== serial.current) return;
+        // Never replay a post, order or other mutation automatically.
+        if (action === "read") res = await send();
       }
+      const d = await res.json();
+      if (n !== serial.current) return;
       if (!res.ok) throw Error(d.error || "Local request failed");
       if (background && dialog.current?.open) return;
       if (
@@ -422,6 +444,12 @@ function SignedFeed({
       window.removeEventListener("focus", refresh);
     };
   }, [busy, box, !!data]);
+  useEffect(() => {
+    if (data && startPost && dialog.current) {
+      show("New post");
+      onStarted();
+    }
+  }, [!!data, startPost]);
   if (!data)
     return (
       <div className="feed-posts">
@@ -953,6 +981,8 @@ function SignedFeed({
         <DevnetStudio
           key={auth.address + (data.isLead ? ":lead" : ":follower")}
           profileButton={profileButton}
+          community={data}
+          stopCopy={(id) => run("stopCopyTrader", { id })}
           leaveLead={()=>run("studioCopyStatus",{enabled:false})}
           findTraders={()=>router.push("/#copy-trade")}
           changingCopy={busy}

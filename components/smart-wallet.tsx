@@ -78,7 +78,7 @@ export function SmartWalletCard({ owner, connect, sign, onSnapshot }: {
     <div className="wallet-balance"><strong>{current?.initialized ? current.usdc : "—"}</strong><small>USDC</small></div>
     {!owner ? <>
       <p className="muted">Connect to access your Smart Wallet.</p>
-      <button type="button" className="button dark earn-action" onClick={connect}>Connect wallet <ArrowRight size={17} /></button>
+      <button type="button" className="button dark earn-action" onClick={connect}>Connect Phantom <ArrowRight size={17} /></button>
     </> : current?.initialized ? <>
       <div className="wallet-identity">
         <span title={current.address}>{current.address.slice(0, 7)}…{current.address.slice(-4)}</span>

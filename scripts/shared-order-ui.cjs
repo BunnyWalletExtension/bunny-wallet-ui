@@ -17,10 +17,13 @@ const origin = "http://127.0.0.1:3219";
   const { publicKey, privateKey } = crypto.generateKeyPairSync("ed25519");
   const address = bs58.encode(Buffer.from(publicKey.export({ format: "jwk" }).x, "base64url"));
   try {
-    const p = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const p = await context.newPage();
     p.setDefaultTimeout(15000);
     const btn = (name) => p.getByRole("button", { name, exact: true });
+    let signatures = 0;
     await p.exposeFunction("testProof", (msg) => {
+      signatures++;
       const buf = Buffer.from(msg);
       assert(
         buf.toString().includes("Sign in to BunnyWallet") &&
@@ -29,20 +32,44 @@ const origin = "http://127.0.0.1:3219";
       );
       return [...crypto.sign(null, buf, privateKey)];
     });
-    await p.addInitScript((address) => {
+    await context.addInitScript((address) => {
       const chains = ["solana:mainnet", "solana:devnet"];
       const account = { address, chains, features: ["solana:signMessage", "solana:signAndSendTransaction"] };
+      const events = new Map();
+      const provider = {
+        isPhantom: true,
+        publicKey: null,
+        on: (event, fn) => events.set(event, fn),
+        removeListener: (event) => events.delete(event),
+        async connect(options) {
+          if (options?.onlyIfTrusted === true) {
+            window.trustChecks = (window.trustChecks || 0) + 1;
+            if (!localStorage.fixtureTrusted || sessionStorage.locked) throw Error("Not authorized");
+          } else {
+            window.manualConnects = (window.manualConnects || 0) + 1;
+            localStorage.fixtureTrusted = "1";
+          }
+          provider.publicKey = { toString: () => address };
+          return { publicKey: provider.publicKey };
+        },
+        async disconnect() {
+          provider.publicKey = null;
+          events.get("disconnect")?.();
+        },
+        async signMessage(message) {
+          return { signature: Uint8Array.from(await window.testProof([...message])) };
+        },
+      };
+      window.phantom = { solana: provider };
+      window.switchAccount = (next) => {
+        provider.publicKey = { toString: () => next };
+        events.get("accountChanged")?.(provider.publicKey);
+      };
       const w = {
-        name: "Test only",
+        name: "Phantom",
+        accounts: [account],
         chains,
         features: {
-          "standard:connect": { connect: async () => ({ accounts: [account] }) },
-          "standard:events": { on: () => () => {} },
-          "solana:signMessage": {
-            signMessage: async ({ message }) => [
-              { signedMessage: message, signature: Uint8Array.from(await window.testProof([...message])) },
-            ],
-          },
           "solana:signAndSendTransaction": {
             supportedTransactionVersions: ["legacy"],
             signAndSendTransaction: async ({ chain }) => {
@@ -53,12 +80,136 @@ const origin = "http://127.0.0.1:3219";
           },
         },
       };
-      window.addEventListener("wallet-standard:app-ready", ({ detail }) => detail.register(w));
+      window.addEventListener("wallet-standard:app-ready", ({ detail }) => { detail.register(w); });
     }, address);
     let orders = [],
       confirmed = 0,
       posts = [];
     await p.route("**/api/lending**", (r) => r.fulfill({ json: {} }));
+    if (process.argv.includes("--following")) {
+      let active = ["alex", "mika"];
+      let openCopy = true;
+      const stopped = [];
+      await p.route("**/api/social", async (route) => {
+        const { action, id } = route.request().postDataJSON();
+        if (action === "studioRead") return route.fulfill({ json: {
+          markets: [{id:"tech", question:"Test market"}], traders: [], plans: [], history: [], rewards: [], balance: 0,
+          positions: openCopy ? [{
+            owner: address, copied: "signal", leader: "alex-address", position: "example",
+            market: "tech", closed: false, qty: 1, entry: 42, mark: 42, side: "YES", opened: 1,
+            pnl: 0, fee: 0, share: 0, signature: "example",
+          }] : [],
+        } });
+        if (action !== "read" && action !== "stopCopyTrader") return route.continue();
+        if (action === "stopCopyTrader") {
+          active = active.filter((creator) => creator !== id);
+          stopped.push(id);
+        }
+        const response = await route.fetch({ postData: { action: "read", address } });
+        const data = await response.json();
+        data.members.push(...active.map((id) => ({ id, handle: id + "_trades" })));
+        data.studioPlans = active.map((creator) => ({ creator, ratio_pct: 50, cap_cents: 500, pending: ["signal"] }));
+        data.subscriptions = [];
+        return route.fulfill({ response, json: data });
+      });
+      await p.goto(origin + "/copy-trade", { waitUntil: "domcontentloaded" });
+      await p.waitForFunction(() => window.trustChecks > 0);
+      await p.locator(".studio-locked button").click();
+      await btn("Open Copy Trade").click();
+      const lead = btn("Register as lead");
+      const follower = p.getByRole("article", { name: "@alex_trades" });
+      await follower.waitFor();
+      assert(await lead.isDisabled());
+      assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await follower.getByText("Stop copying").click();
+      await follower.getByText("Cancel").click();
+      assert.deepEqual(stopped, []);
+      await follower.getByText("Stop copying").click();
+      await btn("Confirm stop").click();
+      await follower.waitFor({ state: "detached" });
+      assert.deepEqual(stopped, ["alex"]);
+      assert(await lead.isDisabled());
+      await p.reload({ waitUntil: "domcontentloaded" });
+      await btn("Stop copying").click();
+      await btn("Confirm stop").click();
+      await p.getByText("You’re not copying any traders.").waitFor();
+      assert.deepEqual(stopped, ["alex", "mika"]);
+      assert(await lead.isDisabled());
+      await p.getByText("Review positions →").click();
+      await p.waitForFunction(() => document.activeElement?.id === "position-example");
+      await btn("Close & withdraw").waitFor();
+      openCopy = false;
+      await btn("Refresh Devnet").click();
+      await lead.click();
+      await p.locator("dialog[open] .lead-confirm").waitFor();
+      console.log("Mobile copy list, cancel, stop per trader and lead registration UI OK");
+      return;
+    }
+    if (process.argv.includes("--session")) {
+      const header = p.locator("button.header-action");
+      const connected = () => btn(address.slice(0, 4) + "…" + address.slice(-4)).first().waitFor();
+      await p.goto(origin, { waitUntil: "domcontentloaded" });
+      await p.waitForFunction(() => window.trustChecks > 0);
+      assert.equal(await p.evaluate(() => window.manualConnects || 0), 0);
+      await header.click();
+      assert.equal(await p.evaluate(() => window.manualConnects), 1);
+      await connected();
+      await btn("Post").first().waitFor();
+      assert.equal(signatures, 0);
+      assert.equal(await p.getByText("Verify to post and trade").count(), 0);
+      await p.evaluate(() => sessionStorage.locked = "1");
+      await p.reload({ waitUntil: "domcontentloaded" });
+      await p.waitForFunction(() => window.trustChecks > 0);
+      await p.evaluate(() => {
+        delete sessionStorage.locked;
+        window.dispatchEvent(new Event("focus"));
+      });
+      await connected();
+      assert.equal(await p.evaluate(() => window.manualConnects || 0), 0);
+      const other = await context.newPage();
+      other.setDefaultTimeout(15000);
+      await other.route("**/api/lending**", (r) => r.fulfill({ json: {} }));
+      await other.goto(origin + "/copy-trade", { waitUntil: "domcontentloaded" });
+      await other.getByRole("button", { name: "Open Copy Trade" }).waitFor();
+      await p.bringToFront();
+      await btn("Post").first().click();
+      await p.locator("dialog[open] textarea").first().waitFor();
+      assert.equal(signatures, 1);
+      await other.bringToFront();
+      await other.getByRole("button", { name: "Register as lead", exact: true }).waitFor();
+      await other.close();
+      let interrupted = false;
+      await p.route("**/api/social", (route) => {
+        if (!interrupted && route.request().postDataJSON().action === "read") {
+          interrupted = true;
+          return route.fulfill({ status: 401, json: { error: "Transient failure" } });
+        }
+        return route.continue();
+      });
+      await p.goto(origin + "/copy-trade", { waitUntil: "domcontentloaded" });
+      await btn("Register as lead").waitFor();
+      assert(interrupted);
+      await p.reload({ waitUntil: "domcontentloaded" });
+      await btn("Register as lead").waitFor();
+      assert.equal(signatures, 1);
+      const next = bs58.encode(crypto.randomBytes(32));
+      await p.evaluate((key) => window.switchAccount(key), next);
+      await btn(next.slice(0, 4) + "…" + next.slice(-4)).first().waitFor();
+      await btn("Open Copy Trade").waitFor();
+      assert.equal(signatures, 1);
+      await header.click();
+      await btn("Disconnect wallet").click();
+      await p.waitForFunction(() => localStorage.getItem("bw.phantom.disconnected") === "1");
+      await p.reload({ waitUntil: "domcontentloaded" });
+      await p.locator(".studio-locked button").waitFor();
+      assert.equal((await header.innerText()).trim(), "Connect Phantom");
+      assert.equal(await p.evaluate(() => window.trustChecks || 0), 0);
+      await p.evaluate(() => { delete window.phantom; window.solana = { isPhantom: false }; });
+      await header.click();
+      await p.getByText("Install or enable Phantom to connect.").waitFor();
+      console.log("Phantom-only trusted restore, deferred signing, session reuse and disconnect OK");
+      return;
+    }
     await p.route("**/api/social", async (r) => {
       const b = r.request().postDataJSON();
       if (b.action === "studioOrder") {
@@ -87,8 +238,7 @@ const origin = "http://127.0.0.1:3219";
     await p.locator(".studio-locked button").waitFor();
     await p.waitForTimeout(500);
     await p.locator(".studio-locked button").click();
-    await btn("Test only").click();
-    await btn("Verify wallet").click();
+    await btn("Open Copy Trade").click();
     await btn("Register as lead").waitFor();
     await btn("Profile").click();
     const editor = p.locator("dialog[open]");

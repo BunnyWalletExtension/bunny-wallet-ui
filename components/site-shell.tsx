@@ -71,7 +71,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
         <Link href="/vault" aria-current={page === "vault" ? "page" : undefined}><Vault size={17} aria-hidden="true" /> Vault</Link>
       </nav>
       <button type="button" className="button header-action" onClick={openWallet} aria-haspopup="dialog">
-        {address ? address.slice(0,4)+"…"+address.slice(-4) : "Connect wallet"} <Wallet size={16} aria-hidden="true" />
+        {address ? address.slice(0,4)+"…"+address.slice(-4) : "Connect Phantom"} <Wallet size={16} aria-hidden="true" />
       </button>
     </header>
     {children}

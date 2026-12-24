@@ -85,7 +85,7 @@ export function VaultHealth({address,ready,asset}:{address:string;ready:boolean;
   return <section className="vault-card vault-health">
     <h2>Position health</h2>
     {ready && address ? <PositionList asset={asset} key={asset+address} address={address}/> :
-      <p>{ready?"Connect wallet":"Positions unavailable"}</p>}
+      <p>{ready?"Connect Phantom":"Positions unavailable"}</p>}
     {ready && address && <p className="muted">Liquidation at health factor ≤ 1 · Max price age 30s</p>}
   </section>;
 }

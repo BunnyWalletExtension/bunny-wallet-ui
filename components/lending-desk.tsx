@@ -114,7 +114,7 @@ function Supply({reload}:{reload:()=>void}){
        address && withdraw && !canRedeem && !staked ? <p>No shares available to redeem.</p> :
        !withdraw && amount && (address || !usdcUnits(amount)) && quote.error ? <p className="error" role="alert">{quote.error}</p> : null}
     </>}
-    <button className="button dark" disabled={disabled} onClick={submit}>{working || (pending?"Awaiting confirmation":!address?"Connect wallet":review?"Confirm in wallet":withdraw?"Review withdrawal":"Review deposit")}</button>
+    <button className="button dark" disabled={disabled} onClick={submit}>{working || (pending?"Awaiting confirmation":!address?"Connect Phantom":review?"Confirm in wallet":withdraw?"Review withdrawal":"Review deposit")}</button>
     <small>Real funds on Solana Mainnet. APY varies and withdrawals depend on liquidity.</small>
     <LendingFeedback/>
   </section>;
