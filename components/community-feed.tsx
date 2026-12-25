@@ -1,4 +1,5 @@
 "use client";
+import { useVaultTrades } from "./use-vault-trades";
 import { useWalletSession } from "./wallet-session";
 import { useRouter } from "next/navigation";
 import { useState, useEffect, useRef } from "react";
@@ -36,6 +37,7 @@ import type { ReactNode } from "react";
 type Post = {
   archived_at?: string | null;
   devnet_tx: string | null;
+  vault_title?: string | null;
   signal: string | null;
   fee_cents: number | null;
   id: string;
@@ -327,9 +329,23 @@ function SignedFeed({
   const [positionSearch, setPositionSearch] = useState("");
   const [photoLoading, setPhotoLoading] = useState(false);
   const [shared, attach] = useState("");
-  const [fromPost, setFromPost] = useState(false);
   const [box, open] = useState(""),
     [target, focus] = useState("");
+  const shareIntent = useRef("");
+  const portfolio = useVaultTrades(box === "New post" && process.env.NEXT_PUBLIC_TEST_POOL === "1" ? auth.address : undefined);
+  const portfolioRows = portfolio.trades.flatMap((trade) => {
+    if (trade.closed || !trade.chain || !trade.order) return [];
+    const { order, chain } = trade;
+    return [{
+      id: trade.id, marketId: order.ticker, title: trade.title, direction: order.side,
+      origin: chain.studio ? chain.source : "Portfolio · Devnet",
+      snapshot: !chain.studio, topic: /^PM-/.test(order.ticker) ? order.ticker : "", qty: order.quantity, entry: order.costCents / order.quantity,
+      mark: trade.bid == null ? null : trade.bid * 100, pnl: trade.pnl,
+    }];
+  });
+  const sharingPortfolio = shared.startsWith("devnet:");
+  const missingPosition = sharingPortfolio && !portfolioRows.some((row) => row.id === shared);
+  const [fromPost, setFromPost] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const serial = useRef(0);
   const refreshing = useRef(false);
@@ -383,7 +399,7 @@ function SignedFeed({
       if (background && dialog.current?.open) return;
       if (
         action === "read" &&
-        shared &&
+        shared && !sharingPortfolio &&
         box === "New post" &&
         !d.lots.some((lot: Data["lots"][number]) => lot.id === shared && lot.exit_price === null)
       ) {
@@ -402,7 +418,7 @@ function SignedFeed({
       }
       if (studioPage) return;
       if (action === "activateStudioCopy" || action === "stopStudioCopy") view("Portfolio");
-      if (action === "post")
+      if (action === "post" || action === "portfolioShare")
         view(
           newsView === "Latest" && !filtered && !topics.length && !search ? "Explore" : "Profile",
           d.viewer,
@@ -471,6 +487,7 @@ function SignedFeed({
   const yesPrice = remoteMarket?.price ?? (market ? quote(market)?.yes : 0);
   const intent = shared || pickingPosition ? "Position" : "Opinion";
   const openLots = lots.filter((l) => l.exit_price === null);
+  const positionCount = portfolioRows.length + openLots.length;
   function changeIntent(next: string) {
     if (next === intent) return;
     setRemoteMarket(undefined);
@@ -510,7 +527,7 @@ function SignedFeed({
   const polyOrder = selectedMarket && /^PM-\d+$/.test(selectedMarket.id) ? selectedMarket : undefined;
   const matched = posts
     .filter(p => !p.archived_at)
-    .filter((p) => tab !== "Explore" || !topics.length || topics.includes(quote(p.market_id).topic))
+    .filter((p) => tab !== "Explore" || !topics.length || topics.includes(p.vault_title ? "Devnet" : quote(p.market_id).topic))
     .filter((p) => !reactions.some((r) => r.member === user && r.kind === "report" && r.post === p.id))
     .filter((p) =>
       mode === "Following"
@@ -528,7 +545,7 @@ function SignedFeed({
                 : true,
     )
     .filter((p) =>
-      [p.body, name(p.author), quote(p.market_id).question]
+      [p.body, name(p.author), p.vault_title ?? quote(p.market_id).question]
         .join(" ")
         .toLowerCase()
         .includes(search.toLowerCase()),
@@ -557,24 +574,32 @@ function SignedFeed({
     );
   }
   function positionPicker() {
-    const available = openLots;
-    if (!available.length) return <small>No open simulated positions to share.</small>;
+
     const query = positionSearch.trim().toLowerCase();
-    const rows = available.map((l) => {
+    const paper = openLots.map((l) => {
       const p = post(l.post),
         m = quote(p.market_id);
       const direction = l.trade_side ?? p.side;
       const mark = direction === "YES" ? m.yes : 100 - m.yes;
       const origin = l.subscription ? "Copied" : l.trade_side ? "Independent" : strat(p.strategy_id).title;
       const pnl = (mark - l.entry) * l.qty - l.fee;
-      return { l, m, direction, mark, origin, pnl };
+      return { snapshot: false, id: l.id, marketId: m.id, title: m.question, topic: m.topic, qty: l.qty, entry: l.entry,
+        direction, mark, origin: "Simulation · " + origin, pnl };
     });
-    const matches = rows.filter(({ m, direction, origin }) =>
-      [m.question, m.topic, m.id, direction, origin].join(" ").toLowerCase().includes(query),
+    const rows = [...portfolioRows, ...paper];
+    const matches = rows.filter((row) =>
+      [row.title, row.topic, row.marketId, row.direction, row.origin].join(" ").toLowerCase().includes(query),
     );
-    const selected = rows.find((r) => r.l.id === shared);
+    const selected = rows.find((row) => row.id === shared);
     return (
       <section className="bw-position-picker">
+        {portfolio.failed ? <small role="alert">Portfolio unavailable. Retrying…</small>
+          : portfolio.loading && <small role="status">Loading Portfolio…</small>}
+        {missingPosition && !pickingPosition && (
+          <button type="button" onClick={() => { attach(""); setPickingPosition(true); }}>
+            Position unavailable. Choose another position
+          </button>
+        )}
         {selected && (
           <div className="row">
             <small>Open position</small>
@@ -601,38 +626,39 @@ function SignedFeed({
                 if (e.key === "Enter") e.preventDefault();
               }}
             />
-            {!matches.length && <small>No open positions match your search.</small>}
+            {!matches.length && !portfolio.loading && <small>{query ? "No open positions match your search." : "No open positions to share."}</small>}
           </>
         )}
         <div className="bw-position-list">
           {(pickingPosition ? matches : selected ? [selected] : []).map(
-            ({ l, m, direction, mark, origin, pnl }) => {
+            ({ id, marketId, title, topic, qty, entry, direction, mark, origin, pnl }) => {
               const details = (
                 <>
                   <small>
-                    {origin} · {m.topic}
+                    {origin}{topic && " · " + topic}
                   </small>
-                  <strong>{m.question}</strong>
+                  <strong>{title}</strong>
                   <span className="row">
                     <span>
                       <b className={direction}>
-                        {l.qty} {direction}
+                        {qty} {direction}
                       </b>{" "}
-                      · {l.entry}¢ → {mark}¢
+                      · {Number(entry.toFixed(4))}¢ → {mark == null ? "—" : Number(mark.toFixed(4)) + "¢"}
                     </span>
-                    <b className={pnl >= 0 ? "YES" : "NO"}>P&L {money(pnl)}</b>
+                    <b className={pnl == null ? "" : pnl >= 0 ? "YES" : "NO"}>P&L {pnl == null ? "—" : money(pnl)}</b>
                   </span>
                 </>
               );
               return pickingPosition ? (
                 <button
                   type="button"
-                  key={l.id}
-                  aria-pressed={shared === l.id}
+                  key={id}
+                  aria-pressed={shared === id}
                   onClick={() => {
-                    select(m.id);
+                    select(marketId);
+                    shareIntent.current = crypto.randomUUID();
                     choose(direction);
-                    attach(l.id);
+                    attach(id);
                     setPickingPosition(false);
                     fail("");
                   }}
@@ -640,7 +666,7 @@ function SignedFeed({
                   {details}
                 </button>
               ) : (
-                <div key={l.id} className="bw-holding">
+                <div key={id} className="bw-holding">
                   {details}
                 </div>
               );
@@ -648,7 +674,9 @@ function SignedFeed({
           )}
         </div>
         {selected && !pickingPosition && (
-          <small>P&L updates until you close this position. Sharing places no order.</small>
+          <small>{selected.snapshot
+            ? "Shares a snapshot and a public link to your Devnet position."
+            : "P&L updates until you close this position."} Sharing places no order.</small>
         )}
       </section>
     );
@@ -849,6 +877,7 @@ function SignedFeed({
       open("Order");
     };
     const m = quote(p.market_id);
+    const snapshot = p.vault_title;
     const lead = p.strategy_id
       ? strategies.find((s) => s.id === p.strategy_id && s.creator === p.author)
       : (strategies.find((s) => s.creator === p.author && active(s.id)) ??
@@ -867,44 +896,57 @@ function SignedFeed({
           {follow(p.author)}
         </div>
         <small>
-          {date(p.published_ms)} · {quote(p.market_id).topic} · {m.id.startsWith("PM-") ? "Polymarket" : p.devnet_tx ? "Solana Devnet" : "Simulation"}
+          {date(p.published_ms)} · {snapshot ? "Devnet" : m.topic} · {snapshot ? "Portfolio snapshot" : m.id.startsWith("PM-") ? "Polymarket" : p.devnet_tx ? "Solana Devnet" : "Simulation"}
         </small>
-        <button className="post-reason" onClick={() => begin()}>
-          {p.body}
-        </button>
-        {p.source_url && (
-          <a href={p.source_url} target="_blank" rel="noopener noreferrer">
-            Source ↗
-          </a>
-        )}
-        <div className="contract">
-          <button className="question" onClick={() => begin()} aria-haspopup="dialog">
-            {m.question}
-            <ArrowUpRight size={18} />
-          </button>
-          {m.snapshot_ms && <small>{m.id}</small>}
-          {p.entry === null ? (
-            <PositionResult post={p} quote={price(p)} />
-          ) : (
-            <button
-              type="button"
-              className="position-order"
-              aria-label="Trade shared position"
-              aria-haspopup="dialog"
-              onClick={() => begin()}
-            >
-              <PositionResult post={p} quote={price(p)} />
+        {snapshot ? (
+          <>
+            <p>{p.body.slice(p.body.indexOf("\n") + 1)}</p>
+            <div className="contract">
+              <strong>{snapshot}</strong>
+              <span>{p.body.split("\n", 1)[0]}</span>
+              <a href={p.source_url} target="_blank" rel="noopener noreferrer">View position on Solana Explorer ↗</a>
+            </div>
+          </>
+        ) : (
+          <>
+            <button className="post-reason" onClick={() => begin()}>
+              {p.body}
             </button>
-          )}
-          <div className="post-quotes">
-            {(["YES", "NO"] as const).map((value) => (
-              <button key={value} className={value} onClick={() => begin(value)}>
-                {value} {!m.id.startsWith("PM-") && <b>{value === "YES" ? m.yes : 100 - m.yes}¢</b>}
+            {p.source_url && (
+              <a href={p.source_url} target="_blank" rel="noopener noreferrer">
+                Source ↗
+              </a>
+            )}
+            <div className="contract">
+              <button className="question" onClick={() => begin()} aria-haspopup="dialog">
+                {m.question}
+                <ArrowUpRight size={18} />
               </button>
-            ))}
-          </div>
-          {held(m.id) && <small>{held(m.id)}</small>}
-        </div>
+              {m.snapshot_ms && <small>{m.id}</small>}
+              {p.entry === null ? (
+                <PositionResult post={p} quote={price(p)} />
+              ) : (
+                <button
+                  type="button"
+                  className="position-order"
+                  aria-label="Trade shared position"
+                  aria-haspopup="dialog"
+                  onClick={() => begin()}
+                >
+                  <PositionResult post={p} quote={price(p)} />
+                </button>
+              )}
+              <div className="post-quotes">
+                {(["YES", "NO"] as const).map((value) => (
+                  <button key={value} className={value} onClick={() => begin(value)}>
+                    {value} {!m.id.startsWith("PM-") && <b>{value === "YES" ? m.yes : 100 - m.yes}¢</b>}
+                  </button>
+                ))}
+              </div>
+              {held(m.id) && <small>{held(m.id)}</small>}
+            </div>
+          </>
+        )}
         {lead?.registered && (lead.status === "active" || copying) ? (
           <div className="row post-copy">
             <button className="bare" onClick={() => show("Trader overview", lead.id, true)}>
@@ -1245,6 +1287,12 @@ function SignedFeed({
                 if (box === "New post") {
                   if (!market || !side || pickingPosition) return;
                   const v = new FormData(e.currentTarget);
+                  if (sharingPortfolio) {
+                    if (!missingPosition) void run("portfolioShare", {
+                      position: shared.slice("devnet:".length), body: v.get("body"), intent: shareIntent.current,
+                    });
+                    return;
+                  }
                   void run("post", {
                     id: market,
                     side,
@@ -1343,10 +1391,9 @@ function SignedFeed({
                         type="button"
                         key={t}
                         aria-pressed={intent === t}
-                        disabled={t === "Position" && !openLots.length}
                         onClick={() => changeIntent(t)}
                       >
-                        {t === "Position" ? "Position (" + openLots.length + ")" : t}
+                        {t === "Position" ? "Position (" + (portfolio.loading && !positionCount ? "…" : positionCount) + ")" : t}
                       </button>
                     ))}
                   </div>
@@ -1393,7 +1440,7 @@ function SignedFeed({
                   />
                 </label>
               )}
-              {box === "New post" && (
+              {box === "New post" && !sharingPortfolio && (
                 <details>
                   <summary>Add source</summary>
                   <input name="source" aria-label="Source URL" type="url" placeholder="https://…" />
@@ -1414,7 +1461,7 @@ function SignedFeed({
                 disabled={
                   busy ||
                   (box === "Edit profile" && photoLoading) ||
-                  (box === "New post" && (pickingPosition || !side || !market))
+                  (box === "New post" && (pickingPosition || missingPosition || !side || !market))
                 }
               >
                 {busy

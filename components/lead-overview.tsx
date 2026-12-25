@@ -7,11 +7,11 @@ import { Copy, X } from "lucide-react";
 import { Avatar, type Member } from "./community-profile";
 import { LeadChart } from "./lead-chart";
 import type { studioData } from "../lib/studio-chain";
+import { performanceTrades, netMicros as net } from "../lib/studio-performance";
 import type { Observation } from "../lib/lead-history";
 
 type Studio = Awaited<ReturnType<typeof studioData>>;
 type Trade = Studio["positions"][number];
-const net = (p: Trade) => (p.pnl === null ? null : p.pnl * 10000 - p.fee - p.share);
 function sum(trades: Trade[]) {
   let value = 0;
   for (const p of trades) {
@@ -77,13 +77,13 @@ export function LeadOverview({
       });
     return () => controller.abort();
   }, [address, revision]);
-  const trades = studio?.positions.filter((p) => p.owner === lead && p.registered && !p.copied) ?? [];
+  const trader = studio?.traders.find((t) => t.address === lead);
+  const trades = studio && trader ? performanceTrades(studio.positions, lead, trader.since) : [];
   const active = trades.filter((p) => !p.closed);
   const closed = trades.filter((p) => p.closed);
   const settled = closed.filter((p) => net(p) !== null);
   const total = sum(trades);
   const realized = sum(closed);
-  const trader = studio?.traders.find((t) => t.address === lead);
   const history: Observation[] = trader?.history ?? [];
   const cost = (rows: Trade[]) => rows.reduce((n, p) => n + Math.round(p.entry * p.qty * 10000), 0);
   const exposure = cost(active);
@@ -102,7 +102,7 @@ export function LeadOverview({
           <Avatar person={person} />
           <div>
             <strong>@{person.handle}</strong>
-            <small>Lead trader · tUSD</small>
+            <small>Lead trader · tUSD{trader && " · Since " + new Date(trader.since).toLocaleDateString()}</small>
           </div>
         </div>
         <button aria-label="Close" onClick={close}>

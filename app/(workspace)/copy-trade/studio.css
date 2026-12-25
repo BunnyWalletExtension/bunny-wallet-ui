@@ -367,3 +367,15 @@
   .dn-following article > button, .following-confirm .line {width: 100%}
   .following-confirm button {flex: 1 1 auto}
 }
+
+.bs.dn .dn-performance {margin: 20px 0}
+.bs.dn .dn-performance > strong {font-size: 17px}
+.bs.dn .dn-empty-performance {
+  margin: 14px 0 0;
+  padding: 24px 16px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--soft);
+  text-align: center;
+}

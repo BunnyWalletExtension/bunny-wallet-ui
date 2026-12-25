@@ -1,5 +1,6 @@
 "use client";
 import { positionsChanged, watchPositions } from "../lib/position-events";
+import { netMicros, performanceTrades } from "../lib/studio-performance";
 import { copyTabs } from "../lib/copy-tabs";
 import { studioLimit } from "../lib/community-price";
 import { MarketChart } from "./ticket-chart";
@@ -73,8 +74,6 @@ export function DevnetStudio({
     [actionError, warn] = useState(""),
     [receipt, receiptFor] = useState("");
   const [selected, view] = useState(""),
-    [id, pick] = useState(""),
-    [side, choose] = useState("YES"),
     [qty, size] = useState(1);
   const [review, setReview] = useState<ReturnType<typeof closePlan<Position>>>();
   const [progress, setProgress] = useState("");
@@ -87,7 +86,6 @@ export function DevnetStudio({
     [address],
   );
   const [signal, copy] = useState<Position>();
-  const [order, orderFor] = useState(false);
   const [draft, edit] = useState<{ position: string; intent: string }>();
   const [published, publish] = useState("");
   const sequence = useRef(0);
@@ -166,10 +164,7 @@ export function DevnetStudio({
       return;
     }
     copy(p);
-    pick(p.market);
-    choose(p.side);
     size(copySize(data, p,address));
-    orderFor(true);
   }, [data, isLead, address]);
   async function fund() {
     wait(true);
@@ -194,7 +189,6 @@ export function DevnetStudio({
     );
     receiptFor(signature);
     localStorage.setItem(storage, signature);
-    orderFor(false);
     copy(undefined);
     if ("kind" in values && values.kind === "open") view(isLead ? "Positions" : "Copied positions");
     for (let i = 0; i < 12; i++) {
@@ -251,7 +245,7 @@ export function DevnetStudio({
     }
   }
   const rows = data?.positions ?? [];
-  const { mine, active, copies, tabs } = copyTabs(rows, address, isLead);
+  const { active, copies, tabs } = copyTabs(rows, address, isLead);
   const subscriptions = community.subscriptions.filter((sub) => sub.mode !== "stopped");
   const following = new Set([
     ...community.studioPlans.map((plan) => plan.creator),
@@ -260,15 +254,19 @@ export function DevnetStudio({
   const openCopies = active.filter((p) => p.copied);
   const tab = tabs[selected] ? selected : Object.keys(tabs)[0];
   const shown = tabs[tab];
-  const m = data?.markets.find((m) => m.id === id) ?? data?.markets[0];
+  const m = data?.markets.find((m) => m.id === signal?.market);
+  const side = signal?.side === "YES" ? "YES" : "NO";
   const price = m ? (side === "YES" ? m.yes : 100 - m.yes) : 0;
   const plan=signal && data?.plans.find(p=>p.lead===signal.owner);
   const limited=plan && signal && studioLimit(plan,{...signal,mark:price},rows,address);
   const maxQty=limited?.qty??1000;
   const trader = data?.traders.find((t) => t.address === signal?.owner);
-  const leadTrades = signal ? rows.filter((p) => p.owner === signal.owner && !p.copied) : [];
-  const total = mine.reduce((n, p) => n + (p.pnl ?? 0) / 100 - (p.share + p.fee) / 1e6, 0);
-  const income = copies.reduce((n, p) => n + p.share / 1e6, 0);
+  const leadTrades = trader ? performanceTrades(rows, trader.address, trader.since) : [];
+  const lead = data?.traders.find((t) => t.address === address);
+  const scoped = isLead && !lead ? [] : performanceTrades(rows, address, isLead ? lead!.since : null);
+  const total = scoped.reduce((n, p) => n + (netMicros(p) ?? 0), 0) / 1e6;
+  const leadIds = new Set(scoped.map(p => p.position));
+  const income = copies.reduce((n, p) => n + (p.copied && leadIds.has(p.copied) ? p.share : 0), 0) / 1e6;
   const pending = receipt && !rows.some((p) => p.signature === receipt || p.exitTx === receipt);
   return (
     <div className="bs studio dn">
@@ -299,18 +297,7 @@ export function DevnetStudio({
               Turn off copy trading
             </button>
           )}
-          {isLead ? (
-            <button
-              className="primary"
-              onClick={() => {
-                copy(undefined);
-                orderFor(!order);
-              }}
-              disabled={busy || !!review}
-            >
-              {order ? "Cancel" : "Open position"}
-            </button>
-          ) : (
+          {!isLead && (
             <>
               <button className="primary" onClick={findTraders} disabled={busy || !!review}>Copy trade</button>
               <button onClick={register} disabled={busy || !!review || changingCopy || !data || !!pending || openCopies.length > 0 || following.size > 0}>
@@ -320,7 +307,6 @@ export function DevnetStudio({
           )}
         </div>
       </header>
-      <small>1× · Test tUSD · Local market quotes · Wallet approval per transaction</small>
       {!isLead && (
         <StudioFollowing
           community={community}
@@ -366,20 +352,20 @@ export function DevnetStudio({
         <>
           <div className="studio-metrics">
             <div>
-              <span>Net P&amp;L · tUSD</span>
+              <span>{isLead ? "Lead" : "Copier"} net P&amp;L · tUSD</span>
               <b className={total < 0 ? "NO" : "YES"}>
-                {mine.some((p) => p.pnl === null) ? "—" : amount(total)}
+                {scoped.some((p) => p.pnl === null) ? "—" : amount(total)}
               </b>
             </div>
             <div>
-              <span>Open positions</span>
-              <b>{active.length}</b>
+              <span>{isLead ? "Open lead positions" : "Open copies"}</span>
+              <b>{scoped.filter(p => !p.closed).length}</b>
             </div>
             <div>
               <span>{isLead ? "Active copiers" : "Currently copying"}</span>
               <b>
                 {isLead
-                  ? (data.traders.find((t) => t.address === address)?.copiers ?? 0)
+                  ? (lead?.copiers ?? 0)
                   : following.size}
               </b>
             </div>
@@ -404,78 +390,52 @@ export function DevnetStudio({
             </details>
           )}
           <fieldset disabled={busy || !!pending}>
-            {order && m && (
+            {!isLead && signal && m && (
               <form
                 className="dn-order"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  void sign({ kind: "open", market: m.id, qty, side, price, copied: signal?.position });
+                  void sign({ kind: "open", market: m.id, qty, side, price, copied: signal.position });
                 }}
               >
                 <div className="row">
                   <strong>
-                    {signal
-                      ? "Copy @" + signal.handle + " · 10% of net profit on withdrawal"
-                      : "Open position"}
+                    Copy @{signal.handle} · 10% of net profit on withdrawal
                   </strong>
                   <button
                     type="button"
-                    onClick={() => {
-                      orderFor(false);
-                      copy(undefined);
-                    }}
+                    onClick={() => copy(undefined)}
                   >
                     Cancel
                   </button>
                 </div>
-                {signal && (
-                  <details open>
-                    <summary>
-                      Devnet history · {trader?.copiers ?? 0} copiers · {leadTrades.length} trades ·{" "}
-                      {amount(leadTrades.reduce((sum, p) => sum + (p.pnl ?? 0), 0) / 100)} tUSD P&amp;L
-                    </summary>
-                    {trader?.history && (
-                      <LeadChart
-                        address={address}
-                        id={trader.address}
-                        version={null}
-                        observations={trader.history}
-                      />
-                    )}
-                    {leadTrades.map((p) => (
-                      <div key={p.position} className="row item">
-                        <small>
-                          {data.markets.find((m) => m.id === p.market)?.question} · {p.qty} {p.side} ·{" "}
-                          {p.entry}¢ → {p.mark}¢
-                        </small>
-                        <Tx sig={p.signature} label={p.closed ? "Closed" : "Open"} />
-                      </div>
-                    ))}
-                  </details>
-                )}
-                <select
-                  aria-label="Devnet market"
-                  value={m.id}
-                  disabled={!!signal}
-                  onChange={(e) => pick(e.target.value)}
-                >
-                  {data.markets.map((item) => (
-                    <option value={item.id} key={item.id}>
-                      {item.question}
-                    </option>
+                <details open>
+                  <summary>
+                    Devnet history · {trader?.copiers ?? 0} copiers · {leadTrades.length} trades ·{" "}
+                    {leadTrades.some(p => p.pnl === null) ? "—" : amount(leadTrades.reduce((sum, p) => sum + netMicros(p)!, 0) / 1e6)} tUSD P&amp;L
+                  </summary>
+                  {!!trader?.history.length && (
+                    <LeadChart
+                      address={address}
+                      id={trader.address}
+                      version={null}
+                      observations={trader.history}
+                    />
+                  )}
+                  {leadTrades.map((p) => (
+                    <div key={p.position} className="row item">
+                      <small>
+                        {data.markets.find((m) => m.id === p.market)?.question} · {p.qty} {p.side} ·{" "}
+                        {p.entry}¢ → {p.mark}¢
+                      </small>
+                      <Tx sig={p.signature} label={p.closed ? "Closed" : "Open"} />
+                    </div>
                   ))}
-                </select>
-                <MarketChart key={m.id} market={m} side={side as "YES" | "NO"} />
+                </details>
+                <strong>{m.question}</strong>
+                <MarketChart key={m.id} market={m} side={side} />
                 <div className="row">
-                  <select
-                    aria-label="Side"
-                    value={side}
-                    disabled={!!signal}
-                    onChange={(e) => choose(e.target.value)}
-                  >
-                    <option>YES</option>
-                    <option>NO</option>
-                  </select>
+                  <b className={side}>{side}</b>
                   <label>
                     Contracts{" "}
                     <input
@@ -515,9 +475,19 @@ export function DevnetStudio({
                 </div>
               </form>
             )}
-            {data.history.length > 0 && (
-              <LeadChart address={address} id={address} version={null} observations={data.history} />
-            )}
+            <section className="dn-performance" aria-label={isLead ? "Lead performance" : "Copier performance"}>
+              <strong>{isLead ? "Lead performance" : "Copier performance"}</strong>
+              {!isLead && <small>Copied trades only · After fees and profit sharing</small>}
+              {scoped.length && data.history.length && isLead === !!lead ? (
+                <LeadChart key={lead?.since ?? "copier"} address={address} id={address} version={null} observations={data.history} />
+              ) : (
+                <p className="dn-empty-performance">
+                  {scoped.length ? "Performance unavailable until all positions are priced."
+                    : isLead ? "No new lead trades yet. Earlier trades are still in History."
+                    : "No copied trades yet. Your first copy will appear here."}
+                </p>
+              )}
+            </section>
             <div className="row">
               <div className="studio-tabs">
                 {Object.entries(tabs).map(([name, list]) => (
@@ -539,7 +509,6 @@ export function DevnetStudio({
                     try {
                       warn("");
                       setProgress("");
-                      orderFor(false);
                       copy(undefined);
                       setReview(closePlan([...tabs.History, ...shown], address));
                     } catch (e) {

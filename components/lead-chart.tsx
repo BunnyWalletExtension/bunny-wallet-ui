@@ -27,7 +27,11 @@ export function LeadChart({
   const [rows, setRows] = useState<Observation[]>();
   const [failed, setFailed] = useState(false);
   const [retry, again] = useState(0);
-  const [metric, select] = useState<"total" | "realized">("total");
+  const hasCost = observations?.some(row => Number(row.cost) > 0);
+  const [chosen, select] = useState<"total" | "realized" | "cost">();
+  const metric = chosen ?? (hasCost && observations?.every(row => row.total === "0") ? "cost" : "total");
+  const isCost = metric === "cost";
+  const format = (cents: number) => isCost ? (cents / 100).toFixed(2) + " tUSD" : usd.format(cents / 100);
   const [days, range] = useState(0);
   const [cursor, point] = useState<number>();
   useEffect(() => {
@@ -62,13 +66,13 @@ export function LeadChart({
   const x = (i: number) => (last > 0 ? (i * 100) / last : 50);
   const y = (value: number) => (high === low ? 50 : 8 + (84 * (high - value)) / (high - low));
   const path = points.map(({ value }, i) => (i ? "L" : "M") + x(i) + " " + y(value)).join(" ");
-  const tone =
+  const tone = isCost ? "#bca6ff" :
     (points[last]?.value ?? 0) < 0 ? "#ff94a9" : (points[last]?.value ?? 0) > 0 ? "#62e6b1" : "#baa7ff";
   return (
     <div className="lead-chart">
       <div className="lc-controls">
         <div>
-          {(["total", "realized"] as const).map((m) => (
+          {(["total", "realized", "cost"] as const).filter(m => m !== "cost" || hasCost).map((m) => (
             <button
               type="button"
               key={m}
@@ -78,7 +82,7 @@ export function LeadChart({
                 point(undefined);
               }}
             >
-              {m === "total" ? "Total P&L" : "Realized"}
+              {m === "total" ? "Total P&L" : m === "cost" ? "Open cost" : "Realized"}
             </button>
           ))}
         </div>
@@ -107,8 +111,8 @@ export function LeadChart({
       ) : (
         <>
           <div className="lc-readout">
-            <b style={{ color: selected.value < 0 ? "#ff94a9" : selected.value > 0 ? "#62e6b1" : "inherit" }}>
-              {usd.format(selected.value / 100)}
+            <b style={{ color: isCost ? tone : selected.value < 0 ? "#ff94a9" : selected.value > 0 ? "#62e6b1" : "inherit" }}>
+              {format(selected.value)}
             </b>
             <small>{stamp(selected.at)}</small>
           </div>
@@ -166,8 +170,8 @@ export function LeadChart({
                 min={0}
                 max={last}
                 value={index}
-                aria-label="P&L by recorded update"
-                aria-valuetext={stamp(selected.at) + " " + usd.format(selected.value / 100)}
+                aria-label={isCost ? "Open cost by recorded update" : "P&L by recorded update"}
+                aria-valuetext={stamp(selected.at) + " " + format(selected.value)}
                 onChange={(e) => point(+e.target.value)}
                 onBlur={() => point(undefined)}
               />
@@ -175,11 +179,11 @@ export function LeadChart({
           </div>
           <div className="lc-readout">
             <small>
-              Update {index + 1} of {points.length}
+              Update {index + 1} of {points.length}{selected.fill && " · " + selected.fill}
             </small>
-            <small title="Largest drop from a previous peak across recorded updates">
+            {isCost ? <small>Peak open cost {format(high)}</small> : <small title="Largest drop from a previous peak across recorded updates">
               Max drawdown {usd.format(-drawdown / 100)}
-            </small>
+            </small>}
           </div>
         </>
       )}

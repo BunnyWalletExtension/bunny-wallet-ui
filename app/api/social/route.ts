@@ -1,3 +1,4 @@
+import { sharePortfolio } from "../../../lib/share-portfolio";
 import postgres from "postgres";
 import { socialOrigin, publicAction } from "../../../lib/social-runtime";
 import {
@@ -52,6 +53,15 @@ async function handle(req: NextRequest) {
     const response = NextResponse.json({ ok: true });
     if (!header) response.cookies.set(name, "", { ...options, maxAge: 0 });
     return response;
+  }
+  if (b.action === "portfolioShare") {
+    try {
+      await sharePortfolio(db, b.address, user, b);
+    } catch (e) {
+      if (e instanceof Invalid) throw e;
+      return Response.json({ error: "Could not verify this open position. Refresh and try again." }, { status: 422 });
+    }
+    return Response.json(await simulate(db, { user, action: "read" }));
   }
   if (["studioRead", "studioOrder", "studioConfirm", "studioShare"].includes(b.action)) {
     try {

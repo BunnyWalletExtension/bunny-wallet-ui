@@ -1,3 +1,4 @@
+import { performanceHistory, performanceTrades } from "./studio-performance.ts";
 import { studioMark } from "./studio-mark.ts";
 import {studioLimit,type StudioLimits} from "./community-price.ts";
 import {ticketMarkets} from "./ticket-history-server.ts";
@@ -184,7 +185,7 @@ export async function studioData(db: postgres.Sql, address: string) {
   const rows =
     await db`select t.owner_address as owner,t.position,t.market,t.signature,t.fee_micros,t.post_id,t.copied_position as copied,
     exists(select from strategies s where s.creator=a.id and s.status='active') as accepting,
-    c.signature as exit_tx,c.share_micros, a.handle,lead.owner_address as leader,exists(select from lead_registrations where member=a.id) as registered
+    c.signature as exit_tx,c.confirmed_at as closed_at,c.share_micros, a.handle,lead.owner_address as leader,exists(select from lead_registrations where member=a.id) as registered
     from studio_tickets t join members a on a.auth_subject='solana:'||t.owner_address
     left join studio_tickets c on c.position=t.position and c.kind='close' and c.signature is not null
     left join studio_tickets lead on lead.position=t.copied_position and lead.kind='open' and lead.signature is not null
@@ -231,6 +232,7 @@ export async function studioData(db: postgres.Sql, address: string) {
       share: Number(r.share_micros ?? 0),
       opened: Number(p.readBigInt64LE(147)) * 1000,
       closed: !!p[145],
+      closedAt: r.closed_at ? Number(r.closed_at) : null,
       qty,
       entry,
       side: p[112] ? "YES" : "NO",
@@ -238,30 +240,21 @@ export async function studioData(db: postgres.Sql, address: string) {
       pnl: mark === null ? null : Math.round((mark - entry) * qty),
     };
   });
-  const mine = positions.filter((p) => p.owner === address);
-  const balances = mine.map((p) => (p.pnl ?? 0) * 10000 - p.share - p.fee);
-  const total = Math.round(balances.reduce((a, b) => a + b, 0) / 10000);
-  const realized = Math.round(balances.reduce((a, b, i) => a + (mine[i].closed ? b : 0), 0) / 10000);
-  if (mine.length && mine.every((p) => p.pnl !== null)) {
-    await db`insert into studio_history select ${address},${Date.now()}::bigint,${total}::bigint,${realized}::bigint
-    where (select (total,realized) is distinct from (${total}::bigint,${realized}::bigint) from studio_history
-    where owner_address=${address} order by at_ms desc limit 1) is not false on conflict do nothing`;
-  }
-  const history = await db<
-    { at: string; total: string; realized: string }[]
-  >`select at_ms as at,total,realized from studio_history where owner_address=${address} order by at_ms`;
-  // Baseline immediately before the first trade. Post fees apply at execution.
-  if (mine.length && history.length) {
-    const first = Math.min(...mine.map((p) => p.opened));
-    if (first < Number(history[0].at)) history.unshift({ at: String(first - 1), total: "0", realized: "0" });
-  }
-  const traders = await db`select distinct on (t.owner_address) t.owner_address as address,
-    (select count(*)::int from studio_copy_pairs where lead_subject='solana:'||t.owner_address) as copiers,
-    (select json_agg(json_build_object('at',at_ms::text,'total',total::text,'realized',realized::text) order by at_ms)
-     from studio_history where owner_address=t.owner_address) as history
-    from studio_tickets t join members m on m.auth_subject='solana:'||t.owner_address
-    join lead_registrations r on r.member=m.id
-    where t.kind='open' and t.signature is not null and t.copied_position is null`;
+  const leads = await db<{ address: string; registered_ms: string; copiers: number }[]>`
+    select substr(m.auth_subject,8) as address, r.registered_ms,
+      (select count(*)::int from studio_copy_pairs where lead_subject=m.auth_subject) as copiers
+    from lead_registrations r join members m on m.id=r.member
+    where m.auth_subject='solana:'||${address} or exists (
+      select from studio_tickets t where 'solana:'||t.owner_address=m.auth_subject
+      and t.kind='open' and t.signature is not null and t.copied_position is null)`;
+  const now = Date.now();
+  const traders = leads.map(row => {
+    const since = Number(row.registered_ms);
+    const trades = performanceTrades(positions, row.address, since);
+    return { address: row.address, copiers: row.copiers, since, history: performanceHistory(trades, markets, now) };
+  });
+  const lead = traders.find(t => t.address === address);
+  const history = lead?.history ?? performanceHistory(performanceTrades(positions, address, null), markets, now);
   const plans = await db<(StudioLimits & {lead:string})[]>`
     select substr(a.auth_subject,8) lead,p.cap_cents,p.ratio_pct,p.budget_cents,p.max_open,p.gap_cents,p.copy_side from studio_copy_plans p
     join members a on a.id=p.creator join members b on b.id=p.follower where b.auth_subject='solana:'||${address}`;

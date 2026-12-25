@@ -1,3 +1,4 @@
+import { publishVaultSnapshot } from "../lib/share-portfolio.ts";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { homedir, userInfo } from "node:os";
@@ -187,6 +188,21 @@ try {
     assert.equal(cleared.studioPlans[0][name],null);
   }
   console.log("Studio copy activation, role guard, limits, new signals, settings and stop OK.");
+  const vault = { id: "vault-position", market: "real-market", yes: false, settled: false,
+    margin: "800000", debt: "1200000", face: "4000000", close: 1999999999 };
+  const requestId = crypto.randomUUID();
+  const shareVault = (user, position) => publishVaultSnapshot(db, user, "author", position, "Portfolio market", "My view", requestId);
+  await assert.rejects(shareVault("minh", vault), /unavailable/);
+  await assert.rejects(shareVault("an", { ...vault, settled: true }), /unavailable/);
+  const vaultPost = await shareVault("an", vault);
+  assert.deepEqual(await shareVault("an", vault), vaultPost);
+  const afterShare = await run("an");
+  const snapshots = afterShare.posts.filter(p => p.id === vaultPost.id);
+  assert.equal(snapshots.length, 1);
+  assert.equal(snapshots[0].vault_title, "Portfolio market");
+  assert.match(snapshots[0].body, /4 NO · Entry 50¢/);
+  assert(!afterShare.markets.some(m => m.id === snapshots[0].market_id));
+  console.log("Portfolio snapshot, owner, entry, closed status and retry OK");
   console.log("Shared position DB checks passed. No duplicate order, creator spoof or copy subscription.");
 } finally {
   await db.end();

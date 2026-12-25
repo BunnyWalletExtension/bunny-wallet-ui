@@ -484,11 +484,12 @@ export async function simulate(
         select t.*,l.owner_address lead_address,coalesce(c.n,0) chain_copiers,(select max(observed_ms) from lead_performance where strategy_id=t.id) performance_ms,exists(select from lead_registrations where member=t.creator) registered,(select count(*)::int from subscriptions s where s.strategy_id=t.id and s.mode<>'stopped') copier_count from strategies t left join leads l on l.id=t.creator left join copies c on c.lead_subject='solana:'||l.owner_address order by t.created_ms desc`,
       markets: await ticketMarkets(q),
       posts:
-        await q`select p.*,f.id signal,dt.signature as devnet_tx,
+        await q`select p.*,f.id signal,dt.signature as devnet_tx,vm.question as vault_title,
           coalesce(dt.fee_micros/10000.0,f.fee_cents,fees.fee,0)::float8 fee_cents,coalesce(ds.qty,l.qty) qty,coalesce(ds.entry,l.entry) entry,
           case when ds.ticket is null then l.exit_price else dc.exit_cents end exit_price,
           case when sp.post_id is not null then json_build_object('qty',l.qty,'entry',l.entry,'mark',sp.mark,'pnl',sp.pnl_cents) end as snapshot
-          from posts p left join shared_positions sp on sp.post_id=p.id
+          from posts p left join markets vm on vm.id=p.market_id and vm.venue='vault'
+          left join shared_positions sp on sp.post_id=p.id
           left join studio_shares ds on ds.post_id=p.id
           left join studio_tickets dt on dt.digest=ds.ticket and dt.signature is not null
           left join studio_tickets dc on dc.position=dt.position and dc.kind='close' and dc.signature is not null

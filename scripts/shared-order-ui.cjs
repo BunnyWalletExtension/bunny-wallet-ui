@@ -80,12 +80,72 @@ const origin = "http://127.0.0.1:3219";
           },
         },
       };
-      window.addEventListener("wallet-standard:app-ready", ({ detail }) => { detail.register(w); });
+      window.addEventListener("wallet-standard:app-ready", ({ detail }) => { detail.register(w); window.walletReady = true; });
     }, address);
     let orders = [],
       confirmed = 0,
       posts = [];
     await p.route("**/api/lending**", (r) => r.fulfill({ json: {} }));
+    if (process.argv.includes("--portfolio")) {
+      const now = Math.floor(Date.now()/1000);
+      const vault = {
+        id: bs58.encode(crypto.randomBytes(32)), market: "market", title: "Test portfolio holding",
+        face: "4000000", margin: "800000", debt: "1200000", fee: "0", settled: false,
+        yes: false, observed: now, opened: now - 60, now, close: now + 3600, yesBps: 4000, liquidationBps: null,
+      };
+      const studio = { ...vault, id: bs58.encode(crypto.randomBytes(32)), debt: "0",
+        studio: { title: "Test studio holding", yes: 60, copied: false, feeMicros: "0" } };
+      const shares = [];
+      await p.route("**/api/bunny-vault?view=portfolio**", route => route.fulfill({ json: [
+        vault, studio, { ...vault, id: "old", title: "Settled holding", settled: true },
+      ] }));
+      await p.route("**/api/social", async route => {
+        const b = route.request().postDataJSON();
+        if (b.action === "studioRead") return route.fulfill({json:{
+          markets: [], positions: [{
+            owner: address, position: "old-trade", opened: 1000, closed: true, copied: null,
+            pnl: 400, fee: 0, share: 0,
+          }], traders: [{address, since: 2000, copiers: 1}], plans: [], history: [], rewards: [], balance: 0,
+        }});
+        if (!["read","portfolioShare"].includes(b.action)) return route.continue();
+        if (b.action === "portfolioShare") shares.push(b);
+        const response = await route.fetch({postData:{action:"read",address}});
+        const data = await response.json();
+        data.isLead = true;
+        data.lots = [];
+        if (shares.length) data.posts.unshift({
+          id: "vault-test", vault_title: vault.title, author: data.viewer, market_id: "vault-test",
+          published_ms: Date.now(), body: "4 NO · Entry 50¢\nMy portfolio post", source_url: "https://explorer.solana.com/",
+        });
+        return route.fulfill({response,json:data});
+      });
+      await p.goto(origin + "/copy-trade", {waitUntil:"domcontentloaded"});
+      await p.waitForFunction(() => window.trustChecks > 0);
+      await p.locator(".studio-locked button").click();
+      await btn("Open Copy Trade").click();
+      await btn("Turn off copy trading").waitFor();
+      assert.equal(await btn("Open position").count(), 0);
+      await p.getByText("No new lead trades yet.", { exact: false }).waitFor();
+      assert.equal(await p.locator(".studio-metrics b").first().innerText(), "0.00");
+      await btn("History 1").waitFor();
+      await p.goto(origin, {waitUntil:"domcontentloaded"});
+      await btn("Post").first().click();
+      await btn("Position (2)").click();
+      const dialog = p.locator("dialog[open]");
+      assert.equal(await dialog.getByText("Settled holding").count(), 0);
+      await dialog.getByText(studio.studio.title).click();
+      await btn("Change position").click();
+      await dialog.getByText(vault.title).click();
+      await dialog.locator("textarea").fill("My portfolio post");
+      await btn("Share position").click();
+      await p.getByText("View position on Solana Explorer", {exact:false}).first().waitFor();
+      assert.equal(shares.length,1);
+      assert.equal(shares[0].position, vault.id);
+      assert.equal(shares[0].body, "My portfolio post");
+      assert.equal(shares[0].shareLot, undefined);
+      console.log("Lead UI, Devnet holdings, selection, exclusion of closed trades and sharing OK");
+      return;
+    }
     if (process.argv.includes("--following")) {
       let active = ["alex", "mika"];
       let openCopy = true;
@@ -204,6 +264,7 @@ const origin = "http://127.0.0.1:3219";
       await p.locator(".studio-locked button").waitFor();
       assert.equal((await header.innerText()).trim(), "Connect Phantom");
       assert.equal(await p.evaluate(() => window.trustChecks || 0), 0);
+      await p.waitForFunction(() => window.walletReady);
       await p.evaluate(() => { delete window.phantom; window.solana = { isPhantom: false }; });
       await header.click();
       await p.getByText("Install or enable Phantom to connect.").waitFor();
